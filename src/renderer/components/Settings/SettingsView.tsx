@@ -153,24 +153,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               type="button"
-              onClick={() => onSaveSettings({ ...settings, theme: 'cosmo-dark' })}
-              className={`p-4 rounded-xl border text-left transition-all flex items-center gap-3 cursor-pointer ${
-                settings.theme !== 'cosmo-light'
-                  ? 'bg-cosmo-850 border-cosmo-cyan shadow-glow-cyan/10'
-                  : 'bg-cosmo-950 border-cosmo-800 hover:border-cosmo-700'
-              }`}
-            >
-              <div className="w-9 h-9 rounded-xl bg-[#07090e] border border-[#232e42] flex items-center justify-center text-[#00f2fe] shrink-0">
-                <Moon className="w-4 h-4" />
-              </div>
-              <div>
-                <div className="text-xs font-bold text-slate-100">深空暗黑 (默认)</div>
-                <div className="text-[11px] text-slate-400 mt-0.5">低眼疲劳暗夜极客视觉</div>
-              </div>
-            </button>
-
-            <button
-              type="button"
               onClick={() => onSaveSettings({ ...settings, theme: 'cosmo-light' })}
               className={`p-4 rounded-xl border text-left transition-all flex items-center gap-3 cursor-pointer ${
                 settings.theme === 'cosmo-light'
@@ -182,8 +164,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <Sun className="w-4 h-4" />
               </div>
               <div>
-                <div className="text-xs font-bold text-slate-100">明亮白天 (浅色)</div>
+                <div className="text-xs font-bold text-slate-100">明亮白天 (默认)</div>
                 <div className="text-[11px] text-slate-400 mt-0.5">高对比度清爽日间办公视觉</div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onSaveSettings({ ...settings, theme: 'cosmo-dark' })}
+              className={`p-4 rounded-xl border text-left transition-all flex items-center gap-3 cursor-pointer ${
+                settings.theme !== 'cosmo-light'
+                  ? 'bg-cosmo-850 border-cosmo-cyan shadow-glow-cyan/10'
+                  : 'bg-cosmo-950 border-cosmo-800 hover:border-cosmo-700'
+              }`}
+            >
+              <div className="w-9 h-9 rounded-xl bg-[#07090e] border border-[#232e42] flex items-center justify-center text-[#00f2fe] shrink-0">
+                <Moon className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="text-xs font-bold text-slate-100">深空暗黑</div>
+                <div className="text-[11px] text-slate-400 mt-0.5">低眼疲劳暗夜极客视觉</div>
               </div>
             </button>
           </div>

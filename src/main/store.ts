@@ -6,7 +6,7 @@ import { AppDataPayload, CloudSyncConfig, HostConfig, HostGroup, CommandSnippet,
 const ENC_PREFIX = 'enc:v1:';
 
 const defaultSettings: AppSettings = {
-  theme: 'cosmo-dark',
+  theme: 'cosmo-light',
   fontSize: 14,
   fontFamily: "'JetBrains Mono', 'Fira Code', 'Consolas', monospace",
   cursorBlink: true,

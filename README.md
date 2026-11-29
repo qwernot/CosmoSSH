@@ -11,20 +11,20 @@ CosmoSSH 是专为运维、开发者和极客打造的新一代轻量级、高�
 - **官方 Releases 发布页**：[https://github.com/qwernot/CosmoSSH/releases](https://github.com/qwernot/CosmoSSH/releases)
 - **作者个人主页**：[https://666228.xyz](https://666228.xyz)
 
-| 平台 | 最新安装包 (v1.0.7) | 格式 | 说明 |
+| 平台 | 最新安装包 (v1.0.8) | 格式 | 说明 |
 | :--- | :--- | :--- | :--- |
-| **Windows 64位 (标准包)** | [CosmoSSH-1.0.7-win.zip](https://github.com/qwernot/CosmoSSH/releases) | `.zip` 便携压缩包 | 解压后双击 `CosmoSSH.exe` 即可直接使用 |
-| **Windows 64位 (极小体积)** | [CosmoSSH-1.0.7-win.7z](https://github.com/qwernot/CosmoSSH/releases) | `.7z` 高压缩包 | 7z 高压缩绿色版 |
-| **Linux (Debian/Ubuntu)** | [cosmossh_1.0.7_amd64.deb](https://github.com/qwernot/CosmoSSH/releases) | `.deb` 标准包 | `sudo dpkg -i cosmossh_1.0.7_amd64.deb` |
+| **Windows 64位 (标准包)** | [CosmoSSH-1.0.8-win.zip](https://github.com/qwernot/CosmoSSH/releases) | `.zip` 便携压缩包 | 解压后双击 `CosmoSSH.exe` 即可直接使用 |
+| **Windows 64位 (极小体积)** | [CosmoSSH-1.0.8-win.7z](https://github.com/qwernot/CosmoSSH/releases) | `.7z` 高压缩包 | 7z 高压缩绿色版 |
+| **Linux (Debian/Ubuntu)** | [cosmossh_1.0.8_amd64.deb](https://github.com/qwernot/CosmoSSH/releases) | `.deb` 标准包 | `sudo dpkg -i cosmossh_1.0.8_amd64.deb` |
 
 > 💡 **Windows 打开提示「Windows 已保护你的电脑 / 存在风险」的解决方法**：  
 > CosmoSSH 为个人开源项目，未购买每年昂贵的商业 EV 代码签名证书。若 Windows 弹出安全警告：点击弹窗中的「**更多信息 (More info)**」➔ 点击「**仍要运行 (Run anyway)**」即可（仅需首次操作）。或右键解压后的 `CosmoSSH.exe` ➔ 选择「属性」➔ 勾选最下方的「**解除锁定 (Unblock)**」确定即可。
 
 ---
 
-## 核心特性 (v1.0.7)
+## 核心特性 (v1.0.8)
 
-- ☀️ **日/夜双主题一键切换（深空暗黑 / 明亮白天）**：顶栏与设置页均支持一键秒切深色与清爽浅色主题，终端配色同步自适应。
+- ☀️ **默认明亮白天主题 + 日/夜一键切换**：默认采用高对比度清爽白天模式，顶栏与设置页均支持一键秒切暗黑/白天主题，终端配色同步自适应。
 
 - 🔐 **本地凭据硬件级加密 (`safeStorage`)**：通过系统级安全存储（Windows DPAPI / Linux Keyring / macOS Keychain）自动加密本地服务器密码、SSH 私钥与同步 Token，告别明文存储。
 - ⌨️ **终端一键重连 & `Ctrl+F` 日志搜索**：断线后支持工具栏原位一键重连；内置 `@xterm/addon-search` 支持终端内实时关键词检索。

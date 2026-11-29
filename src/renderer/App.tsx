@@ -18,7 +18,7 @@ export const App: React.FC = () => {
     groups: [],
     snippets: [],
     settings: {
-      theme: 'cosmo-dark',
+      theme: 'cosmo-light',
       fontSize: 14,
       fontFamily: "'JetBrains Mono', monospace",
       cursorBlink: true,

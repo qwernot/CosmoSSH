@@ -49,7 +49,7 @@ function createWindow() {
     minWidth: 1000,
     minHeight: 650,
     frame: false,
-    backgroundColor: '#07090e',
+    backgroundColor: '#f1f5f9',
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       sandbox: false,
