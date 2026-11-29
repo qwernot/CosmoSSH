@@ -1,12 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { Minus, Square, Copy, X, Sparkles, Sun, Moon } from 'lucide-react';
+import { Minus, Square, Copy, X, Sparkles, Sun, Moon, Search } from 'lucide-react';
 
 interface TitleBarProps {
   isLight?: boolean;
   onToggleTheme?: () => void;
+  onOpenQuickConnect?: () => void;
 }
 
-export const TitleBar: React.FC<TitleBarProps> = ({ isLight = false, onToggleTheme }) => {
+export const TitleBar: React.FC<TitleBarProps> = ({
+  isLight = false,
+  onToggleTheme,
+  onOpenQuickConnect,
+}) => {
   const [isMaximized, setIsMaximized] = useState(false);
 
   useEffect(() => {
@@ -60,11 +65,25 @@ export const TitleBar: React.FC<TitleBarProps> = ({ isLight = false, onToggleThe
       {/* Center: Draggable Space */}
       <div className="flex-1 h-full" />
 
-      {/* Right: Theme Switcher + Window Control Action Buttons */}
+      {/* Right: Quick Connect + Theme Switcher + Window Control Action Buttons */}
       <div
         className="flex items-center h-full"
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       >
+        {onOpenQuickConnect && (
+          <button
+            onClick={onOpenQuickConnect}
+            className="h-6 px-2.5 mr-2 rounded-lg bg-cosmo-850 hover:bg-cosmo-800 border border-cosmo-700/80 text-[11px] font-medium text-slate-400 hover:text-cosmo-cyan transition-colors flex items-center gap-1.5 cursor-pointer"
+            title="快速连接服务器 (Ctrl+K)"
+          >
+            <Search className="w-3 h-3 text-cosmo-cyan" />
+            <span className="hidden md:inline">快速连接</span>
+            <kbd className="text-[9px] font-mono px-1 rounded bg-cosmo-950/70 border border-cosmo-700/70 hidden sm:inline">
+              Ctrl+K
+            </kbd>
+          </button>
+        )}
+
         {onToggleTheme && (
           <button
             onClick={onToggleTheme}

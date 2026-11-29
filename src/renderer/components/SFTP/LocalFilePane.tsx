@@ -11,6 +11,10 @@ import {
   Trash2,
   ExternalLink,
   Download,
+  Search,
+  Eye,
+  EyeOff,
+  X,
 } from 'lucide-react';
 import { SFTPFileItem } from '@shared/types';
 import { formatBytes, formatDate } from '../../utils/format';
@@ -47,6 +51,11 @@ export const LocalFilePane: React.FC<LocalFilePaneProps> = ({
   const [mkdirOpen, setMkdirOpen] = useState(false);
   const [deletingItem, setDeletingItem] = useState<SFTPFileItem | null>(null);
 
+  // Filter, Hidden Files & Multi-Select
+  const [searchFilter, setSearchFilter] = useState('');
+  const [showHidden, setShowHidden] = useState(true);
+  const [selectedNames, setSelectedNames] = useState<Set<string>>(new Set());
+
   // Drag over state (from remote pane or desktop)
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const dragCounter = useRef(0);
@@ -64,9 +73,48 @@ export const LocalFilePane: React.FC<LocalFilePaneProps> = ({
   useEffect(() => {
     if (currentPath) {
       setPathInput(currentPath);
+      setSelectedNames(new Set());
       loadDirectory(currentPath);
     }
   }, [currentPath, refreshTrigger]);
+
+  const visibleFiles = files.filter((item) => {
+    if (!showHidden && item.name.startsWith('.')) return false;
+    if (searchFilter.trim()) {
+      return item.name.toLowerCase().includes(searchFilter.trim().toLowerCase());
+    }
+    return true;
+  });
+
+  const allVisibleSelected =
+    visibleFiles.length > 0 && visibleFiles.every((f) => selectedNames.has(f.name));
+
+  const toggleSelectAll = () => {
+    if (allVisibleSelected) {
+      setSelectedNames(new Set());
+    } else {
+      setSelectedNames(new Set(visibleFiles.map((f) => f.name)));
+    }
+  };
+
+  const toggleSelectOne = (name: string) => {
+    setSelectedNames((prev) => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  };
+
+  const handleBatchUpload = () => {
+    const paths = visibleFiles
+      .filter((f) => selectedNames.has(f.name))
+      .map((f) => joinLocalPath(currentPath, f.name));
+    if (paths.length > 0) {
+      onUploadToRemote(paths);
+      setSelectedNames(new Set());
+    }
+  };
 
   const joinLocalPath = (baseDir: string, name: string) => {
     const isWin = baseDir.includes('\\') || /^[a-zA-Z]:/.test(baseDir);
@@ -324,6 +372,53 @@ export const LocalFilePane: React.FC<LocalFilePaneProps> = ({
         </button>
       </div>
 
+      {/* Filter & Hidden Toggle & Batch Action Bar */}
+      <div className="px-2.5 py-1.5 bg-cosmo-900/60 border-b border-cosmo-800 flex items-center gap-2 shrink-0">
+        <div className="relative flex-1 min-w-0">
+          <Search className="w-3 h-3 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={searchFilter}
+            onChange={(e) => setSearchFilter(e.target.value)}
+            placeholder="筛选当前目录文件名..."
+            className="w-full bg-cosmo-950 border border-cosmo-800 rounded-lg pl-7 pr-6 py-1 text-[11px] text-slate-200 placeholder-slate-500 focus:outline-none focus:border-emerald-400"
+          />
+          {searchFilter && (
+            <button
+              type="button"
+              onClick={() => setSearchFilter('')}
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 cursor-pointer"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowHidden(!showHidden)}
+          className={`px-2 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1 border transition-colors shrink-0 cursor-pointer ${
+            showHidden
+              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+              : 'bg-cosmo-850 text-slate-400 border-cosmo-800 hover:text-slate-200'
+          }`}
+          title={showHidden ? '隐藏以 . 开头的隐藏文件' : '显示以 . 开头的隐藏文件'}
+        >
+          {showHidden ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+          <span>隐藏文件</span>
+        </button>
+
+        {selectedNames.size > 0 && (
+          <button
+            type="button"
+            onClick={handleBatchUpload}
+            className="px-2.5 py-1 rounded-lg bg-cosmo-cyan/15 hover:bg-cosmo-cyan/25 text-cosmo-cyan border border-cosmo-cyan/40 text-[11px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer"
+          >
+            <Upload className="w-3 h-3" /> 批量上传 ({selectedNames.size})
+          </button>
+        )}
+      </div>
+
       {/* File List Table */}
       <div className="flex-1 overflow-y-auto p-2">
         {error ? (
@@ -342,23 +437,33 @@ export const LocalFilePane: React.FC<LocalFilePaneProps> = ({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-cosmo-800 text-[10px] font-bold text-slate-400 uppercase tracking-wider bg-cosmo-850/60">
-                  <th className="py-2 px-3">名称 (拖拽至右侧上传)</th>
+                  <th className="py-2 pl-2.5 pr-1 w-7">
+                    <input
+                      type="checkbox"
+                      checked={allVisibleSelected}
+                      onChange={toggleSelectAll}
+                      className="w-3.5 h-3.5 rounded accent-emerald-400 cursor-pointer"
+                      title="全选 / 取消全选"
+                    />
+                  </th>
+                  <th className="py-2 px-2">名称 (拖拽至右侧上传)</th>
                   <th className="py-2 px-3 w-20">大小</th>
                   <th className="py-2 px-3 w-28">修改时间</th>
                   <th className="py-2 px-3 w-20 text-right">操作</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-cosmo-800/60 text-xs text-slate-300 font-mono">
-                {files.length === 0 && !loading && (
+                {visibleFiles.length === 0 && !loading && (
                   <tr>
-                    <td colSpan={4} className="py-8 text-center text-slate-500 font-sans text-xs">
-                      空目录
+                    <td colSpan={5} className="py-8 text-center text-slate-500 font-sans text-xs">
+                      {searchFilter ? '没有匹配的文件' : '空目录'}
                     </td>
                   </tr>
                 )}
-                {files.map((item) => {
+                {visibleFiles.map((item) => {
                   const isDir = item.type === 'd';
                   const fullPath = joinLocalPath(currentPath, item.name);
+                  const isSelected = selectedNames.has(item.name);
 
                   return (
                     <tr
@@ -401,14 +506,28 @@ export const LocalFilePane: React.FC<LocalFilePaneProps> = ({
                         }
                       }}
                       onDoubleClick={() => handleOpenFileOrDir(item)}
-                      className="hover:bg-cosmo-800/50 cursor-pointer transition-colors group select-none hover:text-slate-100"
+                      className={`hover:bg-cosmo-800/50 cursor-pointer transition-colors group select-none hover:text-slate-100 ${
+                        isSelected ? 'bg-emerald-500/10' : ''
+                      }`}
                       title={
                         isDir
                           ? '双击进入文件夹，按住可拖拽至右侧服务器上传'
                           : '双击在系统中打开，按住拖拽至右侧服务器上传'
                       }
                     >
-                      <td className="py-2 px-3 flex items-center gap-2">
+                      <td
+                        className="py-2 pl-2.5 pr-1"
+                        onClick={(e) => e.stopPropagation()}
+                        onDoubleClick={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelectOne(item.name)}
+                          className="w-3.5 h-3.5 rounded accent-emerald-400 cursor-pointer"
+                        />
+                      </td>
+                      <td className="py-2 px-2 flex items-center gap-2">
                         {isDir ? (
                           <Folder className="w-4 h-4 text-emerald-400 shrink-0" />
                         ) : (

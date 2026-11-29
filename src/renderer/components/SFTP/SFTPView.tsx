@@ -17,10 +17,16 @@ import {
   Columns,
   CheckCircle2,
   AlertCircle,
+  Shield,
+  Search,
+  Eye,
+  EyeOff,
+  X,
 } from 'lucide-react';
 import { HostConfig, SFTPFileItem, TransferQueueItem } from '@shared/types';
 import { formatBytes, formatDate, formatPermissions } from '../../utils/format';
 import { FileEditorModal } from './FileEditorModal';
+import { ChmodModal } from './ChmodModal';
 import { TransferQueue } from './TransferQueue';
 import { LocalFilePane } from './LocalFilePane';
 import { InputDialog, ConfirmDialog } from '../Common/DialogModal';
@@ -63,8 +69,15 @@ export const SFTPView: React.FC<SFTPViewProps> = ({ isVisible, hosts, initialHos
   // Custom Dialogs & Toast
   const [inputDialog, setInputDialog] = useState<InputDialogMode>(null);
   const [deletingItem, setDeletingItem] = useState<SFTPFileItem | null>(null);
+  const [chmodTarget, setChmodTarget] = useState<SFTPFileItem | null>(null);
+  const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+
+  // Remote Filter, Hidden Files & Multi-Select
+  const [searchFilter, setSearchFilter] = useState('');
+  const [showHidden, setShowHidden] = useState(true);
+  const [selectedNames, setSelectedNames] = useState<Set<string>>(new Set());
 
   // Editor Modal
   const [editingFile, setEditingFile] = useState<{ path: string; content: string } | null>(null);
@@ -142,6 +155,7 @@ export const SFTPView: React.FC<SFTPViewProps> = ({ isVisible, hosts, initialHos
         setCurrentPath(res.data.path);
         setPathInput(res.data.path);
         setFiles(res.data.files);
+        setSelectedNames(new Set());
       } else {
         setError(res.error || '无法读取目录');
       }
@@ -446,6 +460,85 @@ export const SFTPView: React.FC<SFTPViewProps> = ({ isVisible, hosts, initialHos
     }
   };
 
+  const visibleFiles = files.filter((item) => {
+    if (!showHidden && item.name.startsWith('.')) return false;
+    if (searchFilter.trim()) {
+      return item.name.toLowerCase().includes(searchFilter.trim().toLowerCase());
+    }
+    return true;
+  });
+
+  const allVisibleSelected =
+    visibleFiles.length > 0 && visibleFiles.every((f) => selectedNames.has(f.name));
+
+  const toggleSelectAll = () => {
+    if (allVisibleSelected) {
+      setSelectedNames(new Set());
+    } else {
+      setSelectedNames(new Set(visibleFiles.map((f) => f.name)));
+    }
+  };
+
+  const toggleSelectOne = (name: string) => {
+    setSelectedNames((prev) => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  };
+
+  const handleChmodConfirm = async (mode: number) => {
+    if (!chmodTarget || !selectedHost) return;
+    const fullPath = currentPath === '/' ? `/${chmodTarget.name}` : `${currentPath}/${chmodTarget.name}`;
+    const res = await window.cosmossh.sftp.chmod(sessionId, selectedHost, fullPath, mode);
+    if (res.success) {
+      showToast('success', `已将 "${chmodTarget.name}" 权限修改为 ${mode.toString(8).padStart(3, '0')}`);
+      loadDirectory(currentPath);
+    } else {
+      showToast('error', '修改权限失败: ' + (res.error || '未知错误'));
+    }
+  };
+
+  const handleBatchDownload = async (targetDir: string) => {
+    const selectedItems = visibleFiles.filter((f) => selectedNames.has(f.name));
+    if (selectedItems.length === 0 || !targetDir) return;
+    const isWin = targetDir.includes('\\') || /^[a-zA-Z]:/.test(targetDir);
+    const sep = isWin ? '\\' : '/';
+    setSelectedNames(new Set());
+    for (const item of selectedItems) {
+      const targetPath = targetDir.endsWith(sep) ? `${targetDir}${item.name}` : `${targetDir}${sep}${item.name}`;
+      await handleDownload(item, targetPath);
+    }
+  };
+
+  const handleConfirmBatchDelete = async () => {
+    if (!selectedHost) return;
+    const selectedItems = visibleFiles.filter((f) => selectedNames.has(f.name));
+    setBatchDeleteOpen(false);
+    if (selectedItems.length === 0) return;
+
+    let okCount = 0;
+    let failCount = 0;
+    for (const item of selectedItems) {
+      const fullPath = currentPath === '/' ? `/${item.name}` : `${currentPath}/${item.name}`;
+      try {
+        const res = await window.cosmossh.sftp.delete(sessionId, selectedHost, fullPath, item.type === 'd');
+        if (res.success) okCount++;
+        else failCount++;
+      } catch {
+        failCount++;
+      }
+    }
+    setSelectedNames(new Set());
+    loadDirectory(currentPath);
+    if (failCount === 0) {
+      showToast('success', `已批量删除 ${okCount} 个远程项目`);
+    } else {
+      showToast('error', `批量删除完成：成功 ${okCount} 个，失败 ${failCount} 个`);
+    }
+  };
+
   const handleInputDialogConfirm = async (value: string) => {
     if (!inputDialog || !selectedHost) return;
     const mode = inputDialog;
@@ -656,6 +749,78 @@ export const SFTPView: React.FC<SFTPViewProps> = ({ isVisible, hosts, initialHos
             </div>
           </div>
 
+          {/* Remote Search Filter, Hidden Files Toggle & Batch Actions Bar */}
+          <div className="px-2.5 py-1.5 bg-cosmo-900/60 border-b border-cosmo-800 flex flex-wrap items-center gap-2 shrink-0">
+            <div className="relative flex-1 min-w-[160px]">
+              <Search className="w-3 h-3 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchFilter}
+                onChange={(e) => setSearchFilter(e.target.value)}
+                placeholder="筛选当前远程目录文件名..."
+                className="w-full bg-cosmo-950 border border-cosmo-800 rounded-lg pl-7 pr-6 py-1 text-[11px] text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cosmo-cyan"
+              />
+              {searchFilter && (
+                <button
+                  type="button"
+                  onClick={() => setSearchFilter('')}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowHidden(!showHidden)}
+              className={`px-2 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1 border transition-colors shrink-0 cursor-pointer ${
+                showHidden
+                  ? 'bg-cosmo-cyan/10 text-cosmo-cyan border-cosmo-cyan/30'
+                  : 'bg-cosmo-850 text-slate-400 border-cosmo-800 hover:text-slate-200'
+              }`}
+              title={showHidden ? '隐藏以 . 开头的隐藏文件' : '显示以 . 开头的隐藏文件'}
+            >
+              {showHidden ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+              <span>隐藏文件</span>
+            </button>
+
+            {selectedNames.size > 0 && (
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="text-[11px] font-mono text-cosmo-cyan font-semibold">
+                  已选 {selectedNames.size} 项
+                </span>
+                {isDualPane && localPath && (
+                  <button
+                    type="button"
+                    onClick={() => handleBatchDownload(localPath)}
+                    className="px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/35 text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                    title={`批量下载到左侧本地目录: ${localPath}`}
+                  >
+                    <Download className="w-3 h-3" /> 下载到左栏
+                  </button>
+                )}
+                {specialDirs.desktop && (
+                  <button
+                    type="button"
+                    onClick={() => handleBatchDownload(specialDirs.desktop)}
+                    className="px-2 py-1 rounded-lg bg-cosmo-cyan/15 hover:bg-cosmo-cyan/25 text-cosmo-cyan border border-cosmo-cyan/35 text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                    title="批量下载到桌面"
+                  >
+                    <Monitor className="w-3 h-3" /> 下载到桌面
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setBatchDeleteOpen(true)}
+                  className="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/35 text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                >
+                  <Trash2 className="w-3 h-3" /> 批量删除
+                </button>
+              </div>
+            )}
+          </div>
+
           {/* File List Table */}
           <div
             className="flex-1 overflow-y-auto p-2 relative"
@@ -696,23 +861,33 @@ export const SFTPView: React.FC<SFTPViewProps> = ({ isVisible, hosts, initialHos
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-cosmo-800 text-[10px] font-bold text-slate-400 uppercase tracking-wider bg-cosmo-850/60">
-                      <th className="py-2 px-3">文件名 (按住可拖拽至左侧下载)</th>
+                      <th className="py-2 pl-2.5 pr-1 w-7">
+                        <input
+                          type="checkbox"
+                          checked={allVisibleSelected}
+                          onChange={toggleSelectAll}
+                          className="w-3.5 h-3.5 rounded accent-cosmo-cyan cursor-pointer"
+                          title="全选 / 取消全选"
+                        />
+                      </th>
+                      <th className="py-2 px-2">文件名 (按住可拖拽至左侧下载)</th>
                       <th className="py-2 px-3 w-20">大小</th>
                       <th className="py-2 px-3 w-24">权限</th>
                       <th className="py-2 px-3 w-28">修改时间</th>
-                      <th className="py-2 px-3 w-36 text-right">操作</th>
+                      <th className="py-2 px-3 w-40 text-right">操作</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-cosmo-800/60 text-xs text-slate-300 font-mono">
-                    {files.length === 0 && !loading && (
+                    {visibleFiles.length === 0 && !loading && (
                       <tr>
-                        <td colSpan={5} className="py-10 text-center text-slate-500 font-sans text-xs">
-                          空目录（可从左侧或桌面拖拽文件到此处上传）
+                        <td colSpan={6} className="py-10 text-center text-slate-500 font-sans text-xs">
+                          {searchFilter ? '没有匹配的远程文件' : '空目录（可从左侧或桌面拖拽文件到此处上传）'}
                         </td>
                       </tr>
                     )}
-                    {files.map((item) => {
+                    {visibleFiles.map((item) => {
                       const isDir = item.type === 'd';
+                      const isSelected = selectedNames.has(item.name);
                       return (
                         <tr
                           key={item.name}
@@ -767,14 +942,28 @@ export const SFTPView: React.FC<SFTPViewProps> = ({ isVisible, hosts, initialHos
                             }
                           }}
                           onDoubleClick={() => handleOpenFileOrDir(item)}
-                          className="hover:bg-cosmo-800/50 cursor-pointer transition-colors group select-none hover:text-slate-100"
+                          className={`hover:bg-cosmo-800/50 cursor-pointer transition-colors group select-none hover:text-slate-100 ${
+                            isSelected ? 'bg-cosmo-cyan/10' : ''
+                          }`}
                           title={
                             isDir
                               ? '双击进入目录；按住可拖拽至左侧下载整个文件夹，也可将左侧文件拖入此文件夹上传'
                               : '按住拖动可直接拉到左侧本地目录下载，双击可在线编辑'
                           }
                         >
-                          <td className="py-2 px-3 flex items-center gap-2">
+                          <td
+                            className="py-2 pl-2.5 pr-1"
+                            onClick={(e) => e.stopPropagation()}
+                            onDoubleClick={(e) => e.stopPropagation()}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => toggleSelectOne(item.name)}
+                              className="w-3.5 h-3.5 rounded accent-cosmo-cyan cursor-pointer"
+                            />
+                          </td>
+                          <td className="py-2 px-2 flex items-center gap-2">
                             {isDir ? (
                               <Folder className="w-4 h-4 text-amber-400 shrink-0" />
                             ) : (
@@ -789,7 +978,14 @@ export const SFTPView: React.FC<SFTPViewProps> = ({ isVisible, hosts, initialHos
                             {isDir ? '-' : formatBytes(item.size)}
                           </td>
 
-                          <td className="py-2 px-3 text-slate-400 text-[10px]">
+                          <td
+                            className="py-2 px-3 text-slate-400 hover:text-cosmo-cyan text-[10px]"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setChmodTarget(item);
+                            }}
+                            title="点击修改文件权限 (chmod)"
+                          >
                             {item.modeStr || formatPermissions(item.permissions)}
                           </td>
 
@@ -830,6 +1026,16 @@ export const SFTPView: React.FC<SFTPViewProps> = ({ isVisible, hosts, initialHos
                                 title="选择目录下载"
                               >
                                 <Download className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setChmodTarget(item);
+                                }}
+                                className="p-1 rounded hover:bg-cosmo-700 text-slate-300 hover:text-cosmo-cyan cursor-pointer"
+                                title="修改权限 (chmod)"
+                              >
+                                <Shield className="w-3.5 h-3.5" />
                               </button>
                               <button
                                 onClick={(e) => {
@@ -905,6 +1111,32 @@ export const SFTPView: React.FC<SFTPViewProps> = ({ isVisible, hosts, initialHos
         danger={true}
         onConfirm={handleConfirmDelete}
         onCancel={() => setDeletingItem(null)}
+      />
+
+      {/* Custom Confirm Dialog for Batch Delete */}
+      <ConfirmDialog
+        isOpen={batchDeleteOpen}
+        title="批量删除远程项目"
+        message={`确定要删除已勾选的 ${selectedNames.size} 个远程文件/目录（目录将递归清空）吗？此操作无法撤销。`}
+        confirmText="确认全部删除"
+        danger={true}
+        onConfirm={handleConfirmBatchDelete}
+        onCancel={() => setBatchDeleteOpen(false)}
+      />
+
+      {/* Visual Chmod Permission Modal */}
+      <ChmodModal
+        isOpen={Boolean(chmodTarget)}
+        item={chmodTarget}
+        fullPath={
+          chmodTarget
+            ? currentPath === '/'
+              ? `/${chmodTarget.name}`
+              : `${currentPath}/${chmodTarget.name}`
+            : ''
+        }
+        onClose={() => setChmodTarget(null)}
+        onConfirm={handleChmodConfirm}
       />
 
       {/* Remote File Editor Modal */}

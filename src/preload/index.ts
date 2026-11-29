@@ -234,6 +234,8 @@ export const api = {
       ipcRenderer.invoke('monitor:start', sessionId),
     stop: (sessionId: string): Promise<boolean> =>
       ipcRenderer.invoke('monitor:stop', sessionId),
+    killProcess: (sessionId: string, pid: number, force?: boolean): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke('monitor:killProcess', { sessionId, pid, force }),
     onStats: (sessionId: string, callback: (stats: HostSystemStats) => void) => {
       const channel = `monitor:stats:${sessionId}`;
       const handler = (_event: any, stats: HostSystemStats) => callback(stats);

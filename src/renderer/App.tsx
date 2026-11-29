@@ -7,6 +7,7 @@ import { SFTPView } from './components/SFTP/SFTPView';
 import { SyncView } from './components/CloudSync/SyncView';
 import { SettingsView } from './components/Settings/SettingsView';
 import { UpdateModal } from './components/Updater/UpdateModal';
+import { QuickConnectModal } from './components/Common/QuickConnectModal';
 import { AppDataPayload, CloudSyncConfig, HostConfig, HostGroup, AppSettings, UpdateInfo } from '@shared/types';
 
 export const App: React.FC = () => {
@@ -39,9 +40,22 @@ export const App: React.FC = () => {
   // Track SSH close IPC listener cleanups to prevent memory leaks
   const closeCleanupsRef = useRef<Map<string, () => void>>(new Map());
 
-  // Updater State
+  // Updater & Quick Connect State
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
+  const [isQuickConnectOpen, setIsQuickConnectOpen] = useState(false);
+
+  // Global Ctrl+K shortcut for Quick Connect palette
+  useEffect(() => {
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsQuickConnectOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, []);
 
   // Load initial store data
   useEffect(() => {
@@ -238,6 +252,7 @@ export const App: React.FC = () => {
       <TitleBar
         isLight={appData.settings.theme === 'cosmo-light'}
         onToggleTheme={handleToggleTheme}
+        onOpenQuickConnect={() => setIsQuickConnectOpen(true)}
       />
 
       {/* Main Body Container */}
@@ -279,6 +294,7 @@ export const App: React.FC = () => {
               onOpenSFTP={handleOpenSFTP}
               snippets={appData.snippets}
               settings={appData.settings}
+              onUpdateSettings={handleSaveSettings}
             />
           </div>
 
@@ -320,6 +336,16 @@ export const App: React.FC = () => {
         isOpen={isUpdateModalOpen}
         onClose={() => setIsUpdateModalOpen(false)}
         updateInfo={updateInfo}
+      />
+
+      {/* Global Quick Connect Palette (Ctrl+K) */}
+      <QuickConnectModal
+        isOpen={isQuickConnectOpen}
+        onClose={() => setIsQuickConnectOpen(false)}
+        hosts={appData.hosts}
+        groups={appData.groups}
+        onConnectSSH={handleConnectSSH}
+        onOpenSFTP={handleOpenSFTP}
       />
     </div>
   );

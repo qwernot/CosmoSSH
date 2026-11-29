@@ -51,6 +51,10 @@
     "legalTrademarks": "CosmoSSH",
     "target": [
       {
+        "target": "nsis",
+        "arch": ["x64"]
+      },
+      {
         "target": "zip",
         "arch": ["x64"]
       }
@@ -58,10 +62,15 @@
     "icon": "build/icon.ico"
   },
   "nsis": {
+    "artifactName": "CosmoSSH-${version}-Setup.${ext}",
     "oneClick": false,
     "allowToChangeInstallationDirectory": true,
     "createDesktopShortcut": true,
     "createStartMenuShortcut": true,
-    "shortcutName": "CosmoSSH"
+    "shortcutName": "CosmoSSH",
+    "installerIcon": "build/icon.ico",
+    "uninstallerIcon": "build/icon.ico",
+    "installerHeaderIcon": "build/icon.ico",
+    "deleteAppDataOnUninstall": false
   }
 }

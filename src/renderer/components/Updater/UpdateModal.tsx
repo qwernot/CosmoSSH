@@ -53,7 +53,8 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
   const recommendedAsset: UpdateReleaseAsset | undefined =
     (isLinux && updateInfo.assets.find((a) => a.name.endsWith('.deb'))) ||
     (isWindows &&
-      (updateInfo.assets.find((a) => a.name.endsWith('.zip')) ||
+      (updateInfo.assets.find((a) => a.name.endsWith('.exe')) ||
+        updateInfo.assets.find((a) => a.name.endsWith('.zip')) ||
         updateInfo.assets.find((a) => a.name.endsWith('.7z')))) ||
     updateInfo.assets[0];
 

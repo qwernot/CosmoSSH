@@ -70,6 +70,7 @@ export interface CommandSnippet {
 
 export interface AppSettings {
   theme: 'cosmo-dark' | 'cosmo-light' | 'deep-space' | 'cyberpunk' | 'monokai';
+  keepTerminalDark?: boolean;
   fontSize: number;
   fontFamily: string;
   cursorBlink: boolean;
@@ -110,6 +111,15 @@ export interface ProcessInfo {
   command: string;
 }
 
+export interface DiskPartitionStats {
+  filesystem: string;
+  mount: string;
+  total: number; // in bytes
+  used: number; // in bytes
+  available: number; // in bytes
+  usagePercent: number; // 0-100
+}
+
 export interface HostSystemStats {
   timestamp: number;
   osName?: string;
@@ -127,14 +137,8 @@ export interface HostSystemStats {
     swapUsed?: number;
     swapPercent?: number;
   };
-  disk: {
-    filesystem: string;
-    mount: string;
-    total: number; // in bytes
-    used: number; // in bytes
-    available: number; // in bytes
-    usagePercent: number; // 0-100
-  };
+  disk: DiskPartitionStats;
+  disks?: DiskPartitionStats[];
   network: {
     rxBytesPerSec: number;
     txBytesPerSec: number;

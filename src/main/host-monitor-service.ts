@@ -1,6 +1,6 @@
 import { BrowserWindow } from 'electron';
 import { SSHService } from './ssh-service';
-import { HostSystemStats, ProcessInfo } from '../shared/types';
+import { HostSystemStats, ProcessInfo, DiskPartitionStats } from '../shared/types';
 
 interface PreviousSample {
   timestamp: number;
@@ -102,7 +102,7 @@ export class HostMonitorService {
       'echo "===UPTIME==="',
       'cat /proc/uptime 2>/dev/null',
       'echo "===DISK==="',
-      'df -Pk / 2>/dev/null | tail -n +2',
+      'df -Pk 2>/dev/null | tail -n +2',
       'echo "===NET==="',
       'cat /proc/net/dev 2>/dev/null',
       'echo "===TOP==="',
@@ -253,9 +253,39 @@ export class HostMonitorService {
     const uptimeRaw = (sections[4] || '').trim().split(/\s+/);
     const uptime = Math.floor(parseFloat(uptimeRaw[0]) || 0);
 
-    // 5. Parse Disk (df -Pk ensures single line per filesystem even on long LVM paths)
+    // 5. Parse Disks (all real filesystems: /, /data, /mnt, etc., filtering virtual/pseudo mounts)
     const diskLines = (sections[5] || '').trim().split('\n').filter(Boolean);
-    let diskStats = {
+    const disks: DiskPartitionStats[] = [];
+    const seenMounts = new Set<string>();
+    const SKIP_FS = /^(tmpfs|devtmpfs|udev|overlay|squashfs|none|efivarfs|cgroup|proc|sysfs|devpts|mqueue|hugetlbfs|tracefs|debugfs|fusectl|securityfs|pstore|configfs|binfmt_misc)/i;
+    const SKIP_MOUNT = /^(\/dev|\/proc|\/sys|\/run|\/snap|\/boot\/efi|\/var\/lib\/docker\/|\/var\/lib\/containerd\/)/i;
+
+    for (const line of diskLines) {
+      const parts = line.trim().split(/\s+/);
+      if (parts.length < 6) continue;
+      const filesystem = parts[0];
+      const total = (parseInt(parts[1], 10) || 0) * 1024;
+      const used = (parseInt(parts[2], 10) || 0) * 1024;
+      const available = (parseInt(parts[3], 10) || 0) * 1024;
+      const usagePercent = parseInt((parts[4] || '0').replace('%', ''), 10) || 0;
+      const mount = parts.slice(5).join(' ');
+
+      if (total <= 0) continue;
+      if (SKIP_FS.test(filesystem) || (mount !== '/' && SKIP_MOUNT.test(mount))) continue;
+      if (seenMounts.has(mount)) continue;
+      seenMounts.add(mount);
+
+      disks.push({ filesystem, mount, total, used, available, usagePercent });
+    }
+
+    // Sort root '/' first, then largest disks first
+    disks.sort((a, b) => {
+      if (a.mount === '/') return -1;
+      if (b.mount === '/') return 1;
+      return b.total - a.total;
+    });
+
+    const diskStats: DiskPartitionStats = disks[0] || {
       filesystem: '/',
       mount: '/',
       total: 0,
@@ -263,25 +293,6 @@ export class HostMonitorService {
       available: 0,
       usagePercent: 0,
     };
-
-    if (diskLines.length > 0) {
-      // Join lines as fallback in case a non-POSIX df still wrapped
-      const diskParts = diskLines.join(' ').trim().split(/\s+/);
-      if (diskParts.length >= 5) {
-        const total = (parseInt(diskParts[1], 10) || 0) * 1024;
-        const used = (parseInt(diskParts[2], 10) || 0) * 1024;
-        const available = (parseInt(diskParts[3], 10) || 0) * 1024;
-        const usagePercent = parseInt((diskParts[4] || '0').replace('%', ''), 10) || 0;
-        diskStats = {
-          filesystem: diskParts[0],
-          mount: diskParts[5] || '/',
-          total,
-          used,
-          available,
-          usagePercent,
-        };
-      }
-    }
 
     // 6. Parse Network (exclude loopback and Docker/virtual bridge interfaces to avoid double counting)
     const netRaw = sections[6] || '';
@@ -387,6 +398,7 @@ export class HostMonitorService {
         swapPercent,
       },
       disk: diskStats,
+      disks,
       network: {
         rxBytesPerSec,
         txBytesPerSec,
@@ -395,5 +407,36 @@ export class HostMonitorService {
       uptime,
       topProcesses,
     };
+  }
+
+  public async killProcess(sessionId: string, pid: number, force: boolean = false): Promise<{ success: boolean; error?: string }> {
+    if (!Number.isInteger(pid) || pid <= 1) {
+      return { success: false, error: '无效的进程 PID' };
+    }
+    const client = this.sshService.getClient(sessionId);
+    if (!client) {
+      return { success: false, error: 'SSH 会话未连接' };
+    }
+
+    const signal = force ? '-9' : '-15';
+    return new Promise((resolve) => {
+      client.exec(`kill ${signal} ${pid}`, (err, stream) => {
+        if (err) return resolve({ success: false, error: err.message });
+        let stderr = '';
+        stream.stderr?.on('data', (d: Buffer) => {
+          stderr += d.toString('utf-8');
+        });
+        stream.on('close', (code: number) => {
+          if (code === 0) {
+            // Trigger immediate refresh after killing process
+            setTimeout(() => this.pollStats(sessionId), 400);
+            resolve({ success: true });
+          } else {
+            resolve({ success: false, error: stderr.trim() || `结束进程失败 (exit ${code})` });
+          }
+        });
+        stream.on('error', (e: any) => resolve({ success: false, error: e.message }));
+      });
+    });
   }
 }

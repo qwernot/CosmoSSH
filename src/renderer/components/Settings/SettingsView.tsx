@@ -187,6 +187,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
             </button>
           </div>
+
+          <label className="flex items-center justify-between gap-3 pt-2 border-t border-cosmo-800/80 cursor-pointer select-none">
+            <div>
+              <div className="text-xs font-semibold text-slate-200">浅色模式下保持终端黑底</div>
+              <div className="text-[11px] text-slate-400 mt-0.5">
+                开启后，日间浅色界面下的 SSH 终端区域仍保持经典深空黑底白字配色
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={Boolean(settings.keepTerminalDark)}
+              onChange={(e) => onSaveSettings({ ...settings, keepTerminalDark: e.target.checked })}
+              className="w-4 h-4 rounded text-cosmo-cyan accent-cosmo-cyan shrink-0 cursor-pointer"
+            />
+          </label>
         </div>
 
         {/* Terminal Preferences */}
@@ -198,12 +213,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                字体大小 ({fontSize}px)
+                字体大小 ({fontSize}px，终端内支持 Ctrl+滚轮缩放)
               </label>
               <input
                 type="range"
-                min={11}
-                max={22}
+                min={10}
+                max={28}
                 step={1}
                 value={fontSize}
                 onChange={(e) => setFontSize(Number(e.target.value))}
@@ -396,7 +411,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <p className="text-xs text-slate-400">
                 专为极客与运维工程师打造的轻量级 SSH & SFTP 终端客户端
               </p>
-              <p className="text-[11px] text-cosmo-500 font-mono mt-0.5">Version {__APP_VERSION__} (Linux deb / Windows Portable)</p>
+              <p className="text-[11px] text-cosmo-500 font-mono mt-0.5">Version {__APP_VERSION__} (Linux deb / Windows Setup & Portable)</p>
             </div>
           </div>
 

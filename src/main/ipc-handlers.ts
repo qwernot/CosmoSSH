@@ -221,6 +221,10 @@ export function registerIpcHandlers(
     return true;
   });
 
+  ipcMain.handle('monitor:killProcess', async (_event, { sessionId, pid, force }: { sessionId: string; pid: number; force?: boolean }) => {
+    return hostMonitorService.killProcess(sessionId, pid, force);
+  });
+
   // SFTP Handlers
   ipcMain.handle('sftp:list', async (_event, { sessionId, hostConfig, path: dirPath }) => {
     try {

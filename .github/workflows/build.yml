@@ -52,7 +52,7 @@ jobs:
           path: release/*.deb
 
   build-windows:
-    name: Build Windows Portable (.zip & .7z with native icon)
+    name: Build Windows Installer & Portable (.exe, .zip, .7z)
     runs-on: windows-latest
     steps:
       - name: Checkout Repository
@@ -75,11 +75,11 @@ jobs:
       - name: Build application
         run: pnpm build
 
-      - name: Package Windows Portable with embedded CosmoSSH icon
+      - name: Package Windows NSIS Setup (.exe) and Portable (.zip & .7z)
         shell: pwsh
         run: |
           $version = (node -p "require('./package.json').version").Trim()
-          pnpm exec electron-builder --win --dir --publish never
+          pnpm exec electron-builder --win nsis --publish never
           7z a -tzip "release/CosmoSSH-$version-win.zip" "./release/win-unpacked/*"
           7z a -t7z -mx=7 "release/CosmoSSH-$version-win.7z" "./release/win-unpacked/*"
           Get-ChildItem release/ -Filter "CosmoSSH-*"
@@ -87,8 +87,9 @@ jobs:
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: windows-portable
+          name: windows-dist
           path: |
+            release/*Setup.exe
             release/*.zip
             release/*.7z
 
@@ -106,7 +107,7 @@ jobs:
       - name: Download Windows artifacts
         uses: actions/download-artifact@v4
         with:
-          name: windows-portable
+          name: windows-dist
           path: release
 
       - name: List release assets
@@ -117,6 +118,7 @@ jobs:
         with:
           files: |
             release/*.deb
+            release/*Setup.exe
             release/*.zip
             release/*.7z
           name: CosmoSSH ${{ github.ref_name }}
@@ -126,12 +128,26 @@ jobs:
             专为极客与运维工程师打造的轻量级、高颜值跨平台终端软件。
 
             ### 📦 最新安装包下载
-            所有平台的最新安装包（Linux `.deb`、Windows 便携 `.zip`、Windows 高压缩 `.7z`）均已由 GitHub Actions 原生构建并发布在下方 Assets 列表中，直接点击下载即可使用！
+            所有平台的最新安装包（Windows 标准安装向导 `Setup.exe`、Windows 便携 `.zip` / `.7z`、Linux `.deb`）均已由 GitHub Actions 原生构建并发布在下方 Assets 列表中：
+            - **Windows 标准安装向导**：`CosmoSSH-1.0.9-Setup.exe`（支持自定义安装路径、创建桌面与开始菜单快捷方式、卸载保留用户数据）
+            - **Windows 绿色便携版**：`CosmoSSH-1.0.9-win.zip` / `CosmoSSH-1.0.9-win.7z`
+            - **Linux (Debian / Ubuntu)**：`cosmossh_1.0.9_amd64.deb`
 
             ### 🚀 本次更新亮点 (${{ github.ref_name }})
-            - ☀️ **默认启用明亮白天（浅色）主题**：
-              - 首次启动直接进入高对比度清爽白天模式（启动无黑屏闪烁），顶部标题栏与设置页依然支持一键切换 **「🌙 暗黑 / ☀️ 白天」** 主题。
-            - 🔄 **延续 v1.0.7 免限流更新检测（彻底解决 GitHub API 403）与双端原生图标构建**。
+            - ⚡ **全局快捷连接面板 (`Ctrl+K`)**：任意页面按下 `Ctrl+K` 或点击顶栏快捷搜索，按主机名/IP/分组/标签毫秒模糊检索，回车直连 SSH、`Shift+回车` 直达 SFTP。
+            - 🖥️ **终端体验升级**：
+              - 新增 **「浅色模式下保持终端黑底」** 选项（日间清爽界面 + 经典黑底白字终端）。
+              - 支持 **`Ctrl + 鼠标滚轮`** 实时无级缩放终端字号（10px–28px）并自动记忆。
+              - 工具栏新增 **一键导出当前终端会话日志 (`.log`)**。
+            - 📂 **SFTP 传输面板全面增强**：
+              - 新增 **可视化 `chmod` 权限编辑器**（支持勾选 R/W/X 矩阵、八进制数字与常用预设 `644`/`755`/`600`/`777`）。
+              - 支持 **双栏多选批量操作**（勾选批量上传、批量下载到左栏/桌面、批量删除）。
+              - 双栏均新增 **当前目录实时文件名筛选** 与 **显示/隐藏 `.` 开头隐藏文件** 一键切换。
+            - 📊 **HUD 硬件监控仪表盘升级**：
+              - 新增 **近 60 秒 CPU 与网络上下行速率实时 SVG 曲线图**。
+              - 新增 **多磁盘分区挂载监控**（展示 `/`、`/data`、`/mnt` 等全部真实磁盘分区）。
+              - 高负载进程列表新增 **一键结束 (`SIGTERM`) / 强杀 (`kill -9`)** 操作（带二次安全确认）。
+            - 🪟 **新增 Windows 标准安装向导 (`Setup.exe`)**：支持自定义目录与快捷方式，软件内更新检测优先匹配。
           draft: false
           prerelease: false
           generate_release_notes: false

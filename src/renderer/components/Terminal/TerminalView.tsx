@@ -18,6 +18,7 @@ import {
   ChevronUp,
   ChevronDown,
   RotateCw,
+  Download,
 } from 'lucide-react';
 import { HostConfig, CommandSnippet, AppSettings } from '@shared/types';
 import { HostStatsBar } from './HostStatsBar';
@@ -91,6 +92,7 @@ interface TerminalViewProps {
   onOpenSFTP: (host: HostConfig) => void;
   snippets: CommandSnippet[];
   settings: AppSettings;
+  onUpdateSettings?: (settings: AppSettings) => void;
 }
 
 interface TerminalInstance {
@@ -113,10 +115,20 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
   onOpenSFTP,
   snippets,
   settings,
+  onUpdateSettings,
 }) => {
   const activeSession = sessions.find((s) => s.id === activeSessionId);
   const [showSnippets, setShowSnippets] = useState(false);
   const [plusMenuOpen, setPlusMenuOpen] = useState(false);
+  const [zoomNotice, setZoomNotice] = useState<string | null>(null);
+  const zoomTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const onUpdateSettingsRef = useRef(onUpdateSettings);
+  onUpdateSettingsRef.current = onUpdateSettings;
+
+  const useLightXterm = settings.theme === 'cosmo-light' && !settings.keepTerminalDark;
 
   // Terminal Search Bar (Ctrl+F)
   const [searchOpen, setSearchOpen] = useState(false);
@@ -168,12 +180,14 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
       return;
     }
 
+    const currentSettings = settingsRef.current;
+    const isLightTerm = currentSettings.theme === 'cosmo-light' && !currentSettings.keepTerminalDark;
     const term = new XTerm({
-      theme: settings.theme === 'cosmo-light' ? LIGHT_XTERM_THEME : DARK_XTERM_THEME,
-      fontSize: settings.fontSize || 14,
-      fontFamily: settings.fontFamily || "'JetBrains Mono', 'Fira Code', monospace",
-      cursorBlink: settings.cursorBlink ?? true,
-      scrollback: settings.scrollback || 5000,
+      theme: isLightTerm ? LIGHT_XTERM_THEME : DARK_XTERM_THEME,
+      fontSize: currentSettings.fontSize || 14,
+      fontFamily: currentSettings.fontFamily || "'JetBrains Mono', 'Fira Code', monospace",
+      cursorBlink: currentSettings.cursorBlink ?? true,
+      scrollback: currentSettings.scrollback || 5000,
       allowTransparency: true,
       lineHeight: 1.25,
     });
@@ -184,10 +198,15 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
     term.loadAddon(searchAddon);
     term.loadAddon(new WebLinksAddon());
 
-    // Smart Copy & Paste & Search Keybindings (Ctrl+C / Ctrl+V / Ctrl+F)
+    // Smart Copy & Paste & Search Keybindings (Ctrl+C / Ctrl+V / Ctrl+F / Ctrl+K)
     term.attachCustomKeyEventHandler((event: KeyboardEvent) => {
       const isCtrlOrCmd = (event.ctrlKey || event.metaKey) && !event.altKey;
       if (!isCtrlOrCmd) return true;
+
+      // Ctrl+K -> Let global Quick Connect Palette handle it
+      if (event.code === 'KeyK' || event.key === 'k' || event.key === 'K') {
+        return false;
+      }
 
       // Ctrl+F -> Open terminal search bar
       if (event.code === 'KeyF' || event.key === 'f' || event.key === 'F') {
@@ -268,6 +287,35 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
     };
     el.addEventListener('contextmenu', handleContextMenu);
 
+    // Ctrl + Mouse Wheel -> Live terminal font size zoom (10px - 28px)
+    const handleWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const cur = settingsRef.current;
+      const currentSize = term.options.fontSize || cur.fontSize || 14;
+      const delta = e.deltaY < 0 ? 1 : -1;
+      const nextSize = Math.max(10, Math.min(28, currentSize + delta));
+      if (nextSize === currentSize) return;
+
+      term.options.fontSize = nextSize;
+      try {
+        fitAddon.fit();
+        window.cosmossh.ssh.resize(sessionId, term.rows, term.cols);
+      } catch {
+        // ignore
+      }
+
+      setZoomNotice(`字号 ${nextSize}px`);
+      if (zoomTimerRef.current) clearTimeout(zoomTimerRef.current);
+      zoomTimerRef.current = setTimeout(() => setZoomNotice(null), 1200);
+
+      onUpdateSettingsRef.current?.({
+        ...cur,
+        fontSize: nextSize,
+      });
+    };
+    el.addEventListener('wheel', handleWheel, { passive: false });
+
     // Keystroke forwarding to backend
     term.onData((data) => {
       window.cosmossh.ssh.write(sessionId, data);
@@ -285,6 +333,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
       cleanupData: () => {
         cleanupData();
         el.removeEventListener('contextmenu', handleContextMenu);
+        el.removeEventListener('wheel', handleWheel);
       },
       element: el,
     });
@@ -365,7 +414,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
 
   // Apply settings dynamically
   useEffect(() => {
-    const xtermTheme = settings.theme === 'cosmo-light' ? LIGHT_XTERM_THEME : DARK_XTERM_THEME;
+    const xtermTheme = useLightXterm ? LIGHT_XTERM_THEME : DARK_XTERM_THEME;
     terminalMap.current.forEach(({ term, fit }) => {
       term.options.theme = xtermTheme;
       term.options.fontSize = settings.fontSize || 14;
@@ -378,7 +427,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
         // ignore
       }
     });
-  }, [settings]);
+  }, [settings, useLightXterm]);
 
   const handleSendSnippet = (command: string) => {
     if (activeSessionId) {
@@ -398,6 +447,35 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
         instance.term.focus();
       }
     }
+  };
+
+  const handleExportLog = () => {
+    if (!activeSessionId || !activeSession) return;
+    const instance = terminalMap.current.get(activeSessionId);
+    if (!instance) return;
+
+    const buffer = instance.term.buffer.active;
+    const lines: string[] = [];
+    for (let i = 0; i < buffer.length; i++) {
+      const line = buffer.getLine(i);
+      if (line) {
+        lines.push(line.translateToString(true));
+      }
+    }
+    while (lines.length > 0 && lines[lines.length - 1] === '') {
+      lines.pop();
+    }
+
+    const content = lines.join('\n') + '\n';
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const safeName = (activeSession.host.name || activeSession.host.host).replace(/[^a-zA-Z0-9._-]+/g, '_');
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    a.href = url;
+    a.download = `cosmossh-${safeName}-${stamp}.log`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleReconnectClick = () => {
@@ -589,6 +667,14 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
             </button>
 
             <button
+              onClick={handleExportLog}
+              className="p-1 rounded-lg hover:bg-cosmo-800 text-slate-400 hover:text-cosmo-cyan transition-colors cursor-pointer"
+              title="一键导出当前终端会话日志 (.log)"
+            >
+              <Download className="w-3.5 h-3.5" />
+            </button>
+
+            <button
               onClick={handleClearTerminal}
               className="p-1 rounded-lg hover:bg-cosmo-800 text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
               title="清空终端屏幕"
@@ -620,7 +706,13 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
       )}
 
       {/* Persistent XTerm Containers per session */}
-      <div className="flex-1 w-full h-full relative overflow-hidden bg-cosmo-950">
+      <div className={`flex-1 w-full h-full relative overflow-hidden ${useLightXterm ? 'bg-white' : 'bg-[#07090e]'}`}>
+        {zoomNotice && (
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 px-3 py-1 rounded-full bg-cosmo-900/90 border border-cosmo-cyan/40 text-xs font-mono text-cosmo-cyan shadow-lg pointer-events-none">
+            {zoomNotice}
+          </div>
+        )}
+
         {/* Floating Terminal Search Bar (Ctrl+F) */}
         {searchOpen && (
           <div className="absolute top-3 right-5 z-30 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-cosmo-900/95 border border-cosmo-700 shadow-2xl backdrop-blur-md">

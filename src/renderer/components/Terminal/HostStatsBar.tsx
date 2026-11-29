@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { HostConfig, HostSystemStats } from '@shared/types';
 import { formatBytes, formatSpeed } from '../../utils/format';
-import { HostStatsModal } from './HostStatsModal';
+import { HostStatsModal, StatsHistoryPoint } from './HostStatsModal';
 
 interface HostStatsBarProps {
   sessionId: string;
@@ -19,6 +19,8 @@ interface HostStatsBarProps {
   isVisible: boolean;
 }
 
+const MAX_HISTORY_POINTS = 30;
+
 export const HostStatsBar: React.FC<HostStatsBarProps> = ({
   sessionId,
   host,
@@ -26,14 +28,21 @@ export const HostStatsBar: React.FC<HostStatsBarProps> = ({
   isVisible,
 }) => {
   const [stats, setStats] = useState<HostSystemStats | null>(null);
+  const [history, setHistory] = useState<StatsHistoryPoint[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  // Clear stats only when session changes or disconnects
+  // Clear stats and history when session changes or disconnects
+  useEffect(() => {
+    setStats(null);
+    setHistory([]);
+  }, [sessionId]);
+
   useEffect(() => {
     if (!connected) {
       setStats(null);
+      setHistory([]);
     }
-  }, [sessionId, connected]);
+  }, [connected]);
 
   // Pause background SSH polling automatically when user leaves the Terminal tab
   useEffect(() => {
@@ -48,6 +57,18 @@ export const HostStatsBar: React.FC<HostStatsBarProps> = ({
 
     const cleanup = window.cosmossh.monitor.onStats(sessionId, (newStats) => {
       setStats(newStats);
+      setHistory((prev) => {
+        const next = [
+          ...prev,
+          {
+            cpu: newStats.cpu.usagePercent,
+            rx: newStats.network.rxBytesPerSec,
+            tx: newStats.network.txBytesPerSec,
+            timestamp: newStats.timestamp,
+          },
+        ];
+        return next.length > MAX_HISTORY_POINTS ? next.slice(next.length - MAX_HISTORY_POINTS) : next;
+      });
     });
 
     return () => {
@@ -137,8 +158,10 @@ export const HostStatsBar: React.FC<HostStatsBarProps> = ({
       <HostStatsModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
+        sessionId={sessionId}
         host={host}
         stats={stats}
+        history={history}
       />
     </>
   );
