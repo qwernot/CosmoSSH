@@ -22,6 +22,54 @@ import {
 import { HostConfig, CommandSnippet, AppSettings } from '@shared/types';
 import { HostStatsBar } from './HostStatsBar';
 
+const DARK_XTERM_THEME = {
+  background: '#07090e',
+  foreground: '#e2e8f0',
+  cursor: '#00f2fe',
+  cursorAccent: '#07090e',
+  selectionBackground: '#344460',
+  black: '#07090e',
+  red: '#f43f5e',
+  green: '#10b981',
+  yellow: '#f59e0b',
+  blue: '#4facfe',
+  magenta: '#7928ca',
+  cyan: '#00f2fe',
+  white: '#f8fafc',
+  brightBlack: '#485d82',
+  brightRed: '#fb7185',
+  brightGreen: '#34d399',
+  brightYellow: '#fbbf24',
+  brightBlue: '#60a5fa',
+  brightMagenta: '#a855f7',
+  brightCyan: '#38bdf8',
+  brightWhite: '#ffffff',
+};
+
+const LIGHT_XTERM_THEME = {
+  background: '#ffffff',
+  foreground: '#0f172a',
+  cursor: '#0284c7',
+  cursorAccent: '#ffffff',
+  selectionBackground: '#bae6fd',
+  black: '#0f172a',
+  red: '#dc2626',
+  green: '#059669',
+  yellow: '#d97706',
+  blue: '#2563eb',
+  magenta: '#7c3aed',
+  cyan: '#0284c7',
+  white: '#f1f5f9',
+  brightBlack: '#64748b',
+  brightRed: '#ef4444',
+  brightGreen: '#10b981',
+  brightYellow: '#f59e0b',
+  brightBlue: '#3b82f6',
+  brightMagenta: '#8b5cf6',
+  brightCyan: '#0ea5e9',
+  brightWhite: '#ffffff',
+};
+
 export interface TerminalSession {
   id: string;
   host: HostConfig;
@@ -121,29 +169,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
     }
 
     const term = new XTerm({
-      theme: {
-        background: '#07090e',
-        foreground: '#e2e8f0',
-        cursor: '#00f2fe',
-        cursorAccent: '#07090e',
-        selectionBackground: '#344460',
-        black: '#07090e',
-        red: '#f43f5e',
-        green: '#10b981',
-        yellow: '#f59e0b',
-        blue: '#4facfe',
-        magenta: '#7928ca',
-        cyan: '#00f2fe',
-        white: '#f8fafc',
-        brightBlack: '#485d82',
-        brightRed: '#fb7185',
-        brightGreen: '#34d399',
-        brightYellow: '#fbbf24',
-        brightBlue: '#60a5fa',
-        brightMagenta: '#a855f7',
-        brightCyan: '#38bdf8',
-        brightWhite: '#ffffff',
-      },
+      theme: settings.theme === 'cosmo-light' ? LIGHT_XTERM_THEME : DARK_XTERM_THEME,
       fontSize: settings.fontSize || 14,
       fontFamily: settings.fontFamily || "'JetBrains Mono', 'Fira Code', monospace",
       cursorBlink: settings.cursorBlink ?? true,
@@ -339,7 +365,9 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
 
   // Apply settings dynamically
   useEffect(() => {
+    const xtermTheme = settings.theme === 'cosmo-light' ? LIGHT_XTERM_THEME : DARK_XTERM_THEME;
     terminalMap.current.forEach(({ term, fit }) => {
+      term.options.theme = xtermTheme;
       term.options.fontSize = settings.fontSize || 14;
       term.options.fontFamily = settings.fontFamily || "'JetBrains Mono', 'Fira Code', monospace";
       term.options.cursorBlink = settings.cursorBlink ?? true;

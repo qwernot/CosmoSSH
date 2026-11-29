@@ -69,7 +69,7 @@ export interface CommandSnippet {
 }
 
 export interface AppSettings {
-  theme: 'cosmo-dark' | 'deep-space' | 'cyberpunk' | 'monokai';
+  theme: 'cosmo-dark' | 'cosmo-light' | 'deep-space' | 'cyberpunk' | 'monokai';
   fontSize: number;
   fontFamily: string;
   cursorBlink: boolean;

@@ -129,12 +129,13 @@ jobs:
             所有平台的最新安装包（Linux `.deb`、Windows 便携 `.zip`、Windows 高压缩 `.7z`）均已由 GitHub Actions 原生构建并发布在下方 Assets 列表中，直接点击下载即可使用！
 
             ### 🚀 本次更新亮点 (${{ github.ref_name }})
-            - 🎨 **Windows 图标与 Linux 完全统一**：
-              - 迁移 Windows 构建至 GitHub Actions 原生 `windows-latest` 环境，正式将 CosmoSSH 专属图标（`icon.ico`）嵌入 `CosmoSSH.exe` 可执行文件及任务栏窗口图标，告别默认 Electron 图标。
-            - 🔔 **全平台统一新版本自动弹窗提醒**：
-              - 启动检测到新版本时，Windows 与 Linux 现已统一自动弹出更新详情弹窗（支持一键查看更新日志、软件内直接下载或跳转 Releases 页面，也可点击「稍后更新」关闭）。
-              - 设置页手动点击「检查更新」时同样准确触发更新弹窗。
-            - 🐧 **延续 v1.0.5 Linux `.deb` 零硬链接修复与双栏传输优化**。
+            - ☀️ **新增明亮白天（浅色）主题，支持日 / 夜一键切换**：
+              - 顶部标题栏新增 **「☀️ 白天 / 🌙 暗黑」** 一键切换按钮，设置页同步提供主题卡片切换并持久记忆。
+              - 全界面（主机列表、双栏 SFTP、云同步、设置、弹窗）与 XTerm 终端配色全套适配清爽高对比度浅色模式。
+            - 🔄 **彻底解决 `GitHub API HTTP 403` 更新检测限流问题**：
+              - 当代理/共用出口 IP 触发 GitHub REST API 403 限流时，自动无缝切换至免限流的 GitHub 网页直连解析通道，确保 Windows / Linux 双端稳定检测新版本并自动弹出更新窗口。
+              - 修正检查更新失败时的错误图标样式（红色告警替代绿色勾）。
+            - 🎨 **延续 v1.0.6 原生 Windows 图标嵌入与 Linux 零硬链接 `.deb` 构建**。
           draft: false
           prerelease: false
           generate_release_notes: false

@@ -5,6 +5,82 @@
 
 :root {
   color-scheme: dark;
+  --cosmo-950: 7 9 14;
+  --cosmo-900: 12 16 23;
+  --cosmo-850: 17 23 34;
+  --cosmo-800: 23 31 46;
+  --cosmo-750: 29 39 56;
+  --cosmo-700: 35 46 66;
+  --cosmo-600: 52 68 96;
+  --cosmo-500: 72 93 130;
+  --cosmo-400: 100 122 163;
+  --cosmo-cyan: 0 242 254;
+  --cosmo-accent: 79 172 254;
+  --cosmo-purple: 121 40 202;
+}
+
+/* Crisp Daylight (Light) Theme */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --cosmo-950: 241 245 249;
+  --cosmo-900: 255 255 255;
+  --cosmo-850: 248 250 252;
+  --cosmo-800: 226 232 240;
+  --cosmo-750: 203 213 225;
+  --cosmo-700: 203 213 225;
+  --cosmo-600: 148 163 184;
+  --cosmo-500: 100 116 139;
+  --cosmo-400: 71 85 105;
+  --cosmo-cyan: 2 132 199;
+  --cosmo-accent: 37 99 235;
+  --cosmo-purple: 124 58 237;
+}
+
+/* Light mode readable typography & contrast overrides */
+:root[data-theme="light"] .text-slate-100 {
+  color: #0f172a !important;
+}
+:root[data-theme="light"] .text-slate-200 {
+  color: #1e293b !important;
+}
+:root[data-theme="light"] .text-slate-300 {
+  color: #334155 !important;
+}
+:root[data-theme="light"] .text-slate-400 {
+  color: #475569 !important;
+}
+:root[data-theme="light"] .text-slate-500 {
+  color: #64748b !important;
+}
+:root[data-theme="light"] .text-emerald-400 {
+  color: #059669 !important;
+}
+:root[data-theme="light"] .text-amber-400 {
+  color: #d97706 !important;
+}
+:root[data-theme="light"] .text-rose-400 {
+  color: #e11d48 !important;
+}
+:root[data-theme="light"] .hover\:text-white:hover {
+  color: #0f172a !important;
+}
+:root[data-theme="light"] .from-white {
+  --tw-gradient-from: #0f172a var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(15 23 42 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+:root[data-theme="light"] .via-slate-200 {
+  --tw-gradient-to: rgb(30 41 59 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), #1e293b var(--tw-gradient-via-position), var(--tw-gradient-to);
+}
+/* Keep primary gradient CTA buttons white text on blue/cyan gradient in light mode */
+:root[data-theme="light"] .bg-gradient-to-r.text-cosmo-950 {
+  color: #ffffff !important;
+}
+:root[data-theme="light"] .bg-black\/75,
+:root[data-theme="light"] .bg-black\/80,
+:root[data-theme="light"] .bg-black\/70 {
+  background-color: rgba(15, 23, 42, 0.45) !important;
 }
 
 /* Custom Sleek Scrollbar */
@@ -26,14 +102,22 @@
   background: rgba(255, 255, 255, 0.24);
 }
 
+:root[data-theme="light"] ::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.18);
+}
+
+:root[data-theme="light"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(15, 23, 42, 0.32);
+}
+
 /* Smooth Glow effects */
 .glow-border {
-  border: 1px solid rgba(0, 242, 254, 0.25);
-  box-shadow: 0 0 15px -3px rgba(0, 242, 254, 0.15);
+  border: 1px solid rgb(var(--cosmo-cyan) / 0.25);
+  box-shadow: 0 0 15px -3px rgb(var(--cosmo-cyan) / 0.15);
 }
 
 .glow-text {
-  text-shadow: 0 0 12px rgba(0, 242, 254, 0.4);
+  text-shadow: 0 0 12px rgb(var(--cosmo-cyan) / 0.4);
 }
 
 /* Ensure xterm fills parent completely */

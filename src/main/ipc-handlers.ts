@@ -461,14 +461,75 @@ export function registerIpcHandlers(
     return false;
   }
 
+  async function checkUpdateViaWebFallback(currentVersion: string): Promise<UpdateInfo> {
+    // Web redirect to /releases/latest has NO GitHub REST API rate limit (fixes HTTP 403 on shared proxy IPs)
+    const latestRes = await fetch('https://github.com/qwernot/CosmoSSH/releases/latest', {
+      headers: { 'User-Agent': 'CosmoSSH-Client' },
+      redirect: 'follow',
+    });
+    if (!latestRes.ok) {
+      throw new Error(`GitHub Web HTTP ${latestRes.status}`);
+    }
+
+    const tagMatch = latestRes.url.match(/\/releases\/tag\/([^/?#]+)/);
+    const latestTag = tagMatch ? decodeURIComponent(tagMatch[1]) : '';
+    if (!latestTag) {
+      throw new Error('无法解析最新版本号');
+    }
+
+    const hasUpdate = compareVersions(latestTag, currentVersion);
+    const assets: { name: string; browser_download_url: string; size: number }[] = [];
+
+    if (hasUpdate) {
+      try {
+        const assetsRes = await fetch(
+          `https://github.com/qwernot/CosmoSSH/releases/expanded_assets/${encodeURIComponent(latestTag)}`,
+          { headers: { 'User-Agent': 'CosmoSSH-Client' } }
+        );
+        if (assetsRes.ok) {
+          const html = await assetsRes.text();
+          const linkRegex = /href="(\/qwernot\/CosmoSSH\/releases\/download\/[^"]+)"/g;
+          const seen = new Set<string>();
+          let m: RegExpExecArray | null;
+          while ((m = linkRegex.exec(html)) !== null) {
+            const relUrl = m[1];
+            if (seen.has(relUrl)) continue;
+            seen.add(relUrl);
+            const name = decodeURIComponent(relUrl.split('/').pop() || '');
+            if (name) {
+              assets.push({
+                name,
+                browser_download_url: `https://github.com${relUrl}`,
+                size: 0,
+              });
+            }
+          }
+        }
+      } catch {
+        // Fallback to release page if asset list fetch fails
+      }
+    }
+
+    return {
+      hasUpdate,
+      currentVersion,
+      latestVersion: latestTag.replace(/^v/i, ''),
+      releaseNotes: `发现新版本 ${latestTag}！可直接点击下方按钮在软件内下载最新安装包，或前往 GitHub Releases 查看完整更新日志。`,
+      publishedAt: '',
+      releaseUrl: `https://github.com/qwernot/CosmoSSH/releases/tag/${latestTag}`,
+      assets,
+    };
+  }
+
   ipcMain.handle('updater:checkUpdate', async (): Promise<UpdateInfo> => {
-    const currentVersion = app.getVersion() || '1.0.4';
+    const currentVersion = app.getVersion() || '1.0.7';
     try {
       const res = await fetch('https://api.github.com/repos/qwernot/CosmoSSH/releases/latest', {
         headers: { 'User-Agent': 'CosmoSSH-Client' },
       });
       if (!res.ok) {
-        throw new Error(`GitHub API HTTP ${res.status}`);
+        // Fallback seamlessly to web endpoint on HTTP 403 rate limit or API error
+        return await checkUpdateViaWebFallback(currentVersion);
       }
       const data: any = await res.json();
       const latestTag = data.tag_name || '';
@@ -491,17 +552,21 @@ export function registerIpcHandlers(
         releaseUrl: data.html_url || 'https://github.com/qwernot/CosmoSSH/releases',
         assets,
       };
-    } catch (err: any) {
-      return {
-        hasUpdate: false,
-        currentVersion,
-        latestVersion: currentVersion,
-        releaseNotes: '',
-        publishedAt: '',
-        releaseUrl: 'https://github.com/qwernot/CosmoSSH/releases',
-        assets: [],
-        error: err?.message || '网络连接异常',
-      };
+    } catch (apiErr: any) {
+      try {
+        return await checkUpdateViaWebFallback(currentVersion);
+      } catch (webErr: any) {
+        return {
+          hasUpdate: false,
+          currentVersion,
+          latestVersion: currentVersion,
+          releaseNotes: '',
+          publishedAt: '',
+          releaseUrl: 'https://github.com/qwernot/CosmoSSH/releases',
+          assets: [],
+          error: webErr?.message || apiErr?.message || '网络连接异常',
+        };
+      }
     }
   });
 

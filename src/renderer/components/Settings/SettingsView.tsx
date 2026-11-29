@@ -9,9 +9,12 @@ import {
   Shield, 
   Save,
   CheckCircle2,
+  AlertCircle,
   Globe,
   ExternalLink,
-  RefreshCw
+  RefreshCw,
+  Sun,
+  Moon
 } from 'lucide-react';
 import { AppSettings, AppDataPayload, UpdateInfo } from '@shared/types';
 
@@ -49,7 +52,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   // Update check state
   const [checkingUpdate, setCheckingUpdate] = useState(false);
-  const [checkUpdateResult, setCheckUpdateResult] = useState<string | null>(null);
+  const [checkUpdateResult, setCheckUpdateResult] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const handleCheckUpdate = async () => {
     setCheckingUpdate(true);
@@ -57,17 +60,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     try {
       const res = await window.cosmossh.updater.checkUpdate();
       if (res.error) {
-        setCheckUpdateResult(`检查更新失败: ${res.error}`);
+        setCheckUpdateResult({ type: 'error', text: `检查更新失败: ${res.error}` });
       } else if (res.hasUpdate) {
-        setCheckUpdateResult(`发现新版本 v${res.latestVersion}！`);
+        setCheckUpdateResult({ type: 'success', text: `发现新版本 v${res.latestVersion}！` });
         if (onOpenUpdater) {
           onOpenUpdater(res);
         }
       } else {
-        setCheckUpdateResult(`当前已是最新版本 (v${__APP_VERSION__})`);
+        setCheckUpdateResult({ type: 'success', text: `当前已是最新版本 (v${__APP_VERSION__})` });
       }
     } catch (e: any) {
-      setCheckUpdateResult(`检查更新失败: ${e.message}`);
+      setCheckUpdateResult({ type: 'error', text: `检查更新失败: ${e.message}` });
     } finally {
       setCheckingUpdate(false);
     }
@@ -136,6 +139,56 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* Settings Form Container */}
       <div className="flex-1 overflow-y-auto p-6 w-full space-y-6">
+        {/* Theme Mode Switcher (Dark / Light) */}
+        <div className="bg-cosmo-900 border border-cosmo-800 rounded-2xl p-6 space-y-4">
+          <h3 className="text-sm font-bold text-slate-200 flex items-center gap-2">
+            {settings.theme === 'cosmo-light' ? (
+              <Sun className="w-4 h-4 text-amber-400" />
+            ) : (
+              <Moon className="w-4 h-4 text-cosmo-cyan" />
+            )}
+            外观主题模式 (日 / 夜切换)
+          </h3>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => onSaveSettings({ ...settings, theme: 'cosmo-dark' })}
+              className={`p-4 rounded-xl border text-left transition-all flex items-center gap-3 cursor-pointer ${
+                settings.theme !== 'cosmo-light'
+                  ? 'bg-cosmo-850 border-cosmo-cyan shadow-glow-cyan/10'
+                  : 'bg-cosmo-950 border-cosmo-800 hover:border-cosmo-700'
+              }`}
+            >
+              <div className="w-9 h-9 rounded-xl bg-[#07090e] border border-[#232e42] flex items-center justify-center text-[#00f2fe] shrink-0">
+                <Moon className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="text-xs font-bold text-slate-100">深空暗黑 (默认)</div>
+                <div className="text-[11px] text-slate-400 mt-0.5">低眼疲劳暗夜极客视觉</div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onSaveSettings({ ...settings, theme: 'cosmo-light' })}
+              className={`p-4 rounded-xl border text-left transition-all flex items-center gap-3 cursor-pointer ${
+                settings.theme === 'cosmo-light'
+                  ? 'bg-cosmo-850 border-cosmo-cyan shadow-glow-cyan/10'
+                  : 'bg-cosmo-950 border-cosmo-800 hover:border-cosmo-700'
+              }`}
+            >
+              <div className="w-9 h-9 rounded-xl bg-white border border-slate-300 flex items-center justify-center text-amber-500 shrink-0">
+                <Sun className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="text-xs font-bold text-slate-100">明亮白天 (浅色)</div>
+                <div className="text-[11px] text-slate-400 mt-0.5">高对比度清爽日间办公视觉</div>
+              </div>
+            </button>
+          </div>
+        </div>
+
         {/* Terminal Preferences */}
         <div className="bg-cosmo-900 border border-cosmo-800 rounded-2xl p-6 space-y-5">
           <h3 className="text-sm font-bold text-slate-200 flex items-center gap-2">
@@ -271,8 +324,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </button>
 
             {checkUpdateResult && (
-              <span className="text-xs font-mono text-cosmo-cyan bg-cosmo-950 px-3 py-1.5 rounded-lg border border-cosmo-800 flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> {checkUpdateResult}
+              <span
+                className={`text-xs font-mono bg-cosmo-950 px-3 py-1.5 rounded-lg border flex items-center gap-1.5 ${
+                  checkUpdateResult.type === 'error'
+                    ? 'text-rose-400 border-rose-500/30'
+                    : 'text-cosmo-cyan border-cosmo-800'
+                }`}
+              >
+                {checkUpdateResult.type === 'error' ? (
+                  <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                )}
+                {checkUpdateResult.text}
               </span>
             )}
           </div>

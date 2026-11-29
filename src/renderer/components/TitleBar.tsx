@@ -1,7 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Minus, Square, Copy, X, Sparkles } from 'lucide-react';
+import { Minus, Square, Copy, X, Sparkles, Sun, Moon } from 'lucide-react';
 
-export const TitleBar: React.FC = () => {
+interface TitleBarProps {
+  isLight?: boolean;
+  onToggleTheme?: () => void;
+}
+
+export const TitleBar: React.FC<TitleBarProps> = ({ isLight = false, onToggleTheme }) => {
   const [isMaximized, setIsMaximized] = useState(false);
 
   useEffect(() => {
@@ -55,11 +60,31 @@ export const TitleBar: React.FC = () => {
       {/* Center: Draggable Space */}
       <div className="flex-1 h-full" />
 
-      {/* Right: Window Control Action Buttons */}
+      {/* Right: Theme Switcher + Window Control Action Buttons */}
       <div
         className="flex items-center h-full"
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       >
+        {onToggleTheme && (
+          <button
+            onClick={onToggleTheme}
+            className="h-6 px-2.5 mr-2 rounded-lg bg-cosmo-850 hover:bg-cosmo-800 border border-cosmo-700/80 text-[11px] font-medium text-slate-300 hover:text-cosmo-cyan transition-colors flex items-center gap-1.5 cursor-pointer"
+            title={isLight ? '切换至深空暗黑主题' : '切换至明亮白天主题'}
+          >
+            {isLight ? (
+              <>
+                <Moon className="w-3 h-3 text-cosmo-accent" />
+                <span className="hidden sm:inline">暗黑</span>
+              </>
+            ) : (
+              <>
+                <Sun className="w-3 h-3 text-amber-400" />
+                <span className="hidden sm:inline">白天</span>
+              </>
+            )}
+          </button>
+        )}
+
         <button
           onClick={handleMinimize}
           className="h-full px-4 hover:bg-cosmo-800 text-slate-400 hover:text-slate-200 transition-colors flex items-center justify-center"

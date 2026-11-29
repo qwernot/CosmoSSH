@@ -221,10 +221,24 @@ export const App: React.FC = () => {
     setAppData(updated);
   };
 
+  // Sync theme attribute on document root for CSS variables
+  useEffect(() => {
+    const isLight = appData.settings.theme === 'cosmo-light';
+    document.documentElement.dataset.theme = isLight ? 'light' : 'dark';
+  }, [appData.settings.theme]);
+
+  const handleToggleTheme = () => {
+    const nextTheme = appData.settings.theme === 'cosmo-light' ? 'cosmo-dark' : 'cosmo-light';
+    handleSaveSettings({ ...appData.settings, theme: nextTheme });
+  };
+
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-cosmo-950 font-sans text-slate-100">
       {/* Sleek Custom Frameless Titlebar */}
-      <TitleBar />
+      <TitleBar
+        isLight={appData.settings.theme === 'cosmo-light'}
+        onToggleTheme={handleToggleTheme}
+      />
 
       {/* Main Body Container */}
       <div className="flex-1 flex overflow-hidden">
