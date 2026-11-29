@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell, Menu } from 'electron';
+import { app, BrowserWindow, shell, Menu, nativeImage } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import { AppStore } from './store';
@@ -38,8 +38,12 @@ function createWindow() {
     store = new AppStore();
   }
 
+  const iconPath = path.join(__dirname, '../../build/icon.png');
+  const windowIcon = fs.existsSync(iconPath) ? nativeImage.createFromPath(iconPath) : undefined;
+
   mainWindow = new BrowserWindow({
     title: 'CosmoSSH',
+    icon: windowIcon,
     width: 1280,
     height: 800,
     minWidth: 1000,

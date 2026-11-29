@@ -61,12 +61,13 @@ export const App: React.FC = () => {
     }
     init();
 
-    // Quietly check for updates in background
+    // Quietly check for updates in background and prompt user if a newer version is available
     const timer = setTimeout(async () => {
       try {
         const info = await window.cosmossh.updater.checkUpdate();
         if (info && info.hasUpdate) {
           setUpdateInfo(info);
+          setIsUpdateModalOpen(true);
         }
       } catch {
         // ignore network error
