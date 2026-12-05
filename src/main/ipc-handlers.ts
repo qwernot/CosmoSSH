@@ -420,7 +420,7 @@ export function registerIpcHandlers(
       await sftpService.download(sessionId, hostConfig, remotePath, localFilePath);
 
       if (fs.existsSync(localFilePath)) {
-        const iconPath = path.join(__dirname, '../../assets/icon.png');
+        const iconPath = path.join(__dirname, '../../build/icon.png');
         event.sender.startDrag({
           file: localFilePath,
           icon: fs.existsSync(iconPath) ? iconPath : nativeImage.createEmpty(),
@@ -438,6 +438,10 @@ export function registerIpcHandlers(
 
   ipcMain.handle('localFs:getSpecialDirs', async () =>
     localFSService.getSpecialDirs()
+  );
+
+  ipcMain.handle('localFs:getDrives', async () =>
+    localFSService.getDrives()
   );
 
   ipcMain.handle('localFs:mkdir', async (_event, dirPath: string) =>

@@ -8,7 +8,7 @@ import { SyncView } from './components/CloudSync/SyncView';
 import { SettingsView } from './components/Settings/SettingsView';
 import { UpdateModal } from './components/Updater/UpdateModal';
 import { QuickConnectModal } from './components/Common/QuickConnectModal';
-import { AppDataPayload, CloudSyncConfig, HostConfig, HostGroup, AppSettings, UpdateInfo } from '@shared/types';
+import { AppDataPayload, CloudSyncConfig, HostConfig, HostGroup, CommandSnippet, AppSettings, UpdateInfo } from '@shared/types';
 
 export const App: React.FC = () => {
   const [currentTab, setCurrentTab] = useState<NavTab>('hosts');
@@ -45,17 +45,30 @@ export const App: React.FC = () => {
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
   const [isQuickConnectOpen, setIsQuickConnectOpen] = useState(false);
 
-  // Global Ctrl+K shortcut for Quick Connect palette
+  // Global keyboard shortcuts: Ctrl+K (Quick Connect) & Ctrl+Tab / Ctrl+Shift+Tab (Terminal tab cycling)
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setIsQuickConnectOpen((prev) => !prev);
+        return;
+      }
+
+      if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === 'Tab') {
+        if (currentTab === 'terminal' && sessions.length > 1) {
+          e.preventDefault();
+          const curIdx = sessions.findIndex((s) => s.id === activeSessionId);
+          const safeIdx = curIdx >= 0 ? curIdx : 0;
+          const nextIdx = e.shiftKey
+            ? (safeIdx - 1 + sessions.length) % sessions.length
+            : (safeIdx + 1) % sessions.length;
+          setActiveSessionId(sessions[nextIdx].id);
+        }
       }
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, []);
+  }, [currentTab, sessions, activeSessionId]);
 
   // Load initial store data
   useEffect(() => {
@@ -162,13 +175,16 @@ export const App: React.FC = () => {
     const target = sessions.find((s) => s.id === sessionId);
     if (!target || target.connecting) return;
 
+    // Always resolve latest saved host config so edited password/port/IP takes effect on reconnect
+    const latestHost = appData.hosts.find((h) => h.id === target.host.id) || target.host;
+
     setSessions((prev) =>
       prev.map((s) =>
-        s.id === sessionId ? { ...s, connected: false, connecting: true, error: undefined } : s
+        s.id === sessionId ? { ...s, host: latestHost, connected: false, connecting: true, error: undefined } : s
       )
     );
 
-    await openSSHConnection(sessionId, target.host);
+    await openSSHConnection(sessionId, latestHost);
   };
 
   const handleCloseSession = async (sessionId: string) => {
@@ -235,6 +251,11 @@ export const App: React.FC = () => {
     setAppData(updated);
   };
 
+  const handleSaveSnippets = async (snippets: CommandSnippet[]) => {
+    const updated = await window.cosmossh.store.setData({ snippets });
+    setAppData(updated);
+  };
+
   // Sync theme attribute on document root for CSS variables
   useEffect(() => {
     const isLight = appData.settings.theme === 'cosmo-light';
@@ -293,6 +314,7 @@ export const App: React.FC = () => {
               onNewSessionForHost={handleConnectSSH}
               onOpenSFTP={handleOpenSFTP}
               snippets={appData.snippets}
+              onSaveSnippets={handleSaveSnippets}
               settings={appData.settings}
               onUpdateSettings={handleSaveSettings}
             />

@@ -12,6 +12,24 @@ export class LocalFSService {
     };
   }
 
+  public getDrives(): string[] {
+    if (process.platform === 'win32') {
+      const drives: string[] = [];
+      for (let code = 65; code <= 90; code++) {
+        const drive = `${String.fromCharCode(code)}:\\`;
+        try {
+          if (fs.existsSync(drive)) {
+            drives.push(drive);
+          }
+        } catch {
+          // ignore inaccessible drive
+        }
+      }
+      return drives.length > 0 ? drives : ['C:\\'];
+    }
+    return ['/'];
+  }
+
   public async listDirectory(targetPath?: string): Promise<{ path: string; files: SFTPFileItem[] }> {
     const desktopDir = app.getPath('desktop');
     const homeDir = app.getPath('home');

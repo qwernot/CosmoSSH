@@ -20,7 +20,7 @@ export class SSHService {
     onError: (err: Error) => void
   ): Promise<void> {
     return new Promise((resolve, reject) => {
-      // Disconnect existing if any
+      // Disconnect existing session safely before establishing a new one
       this.disconnect(sessionId);
 
       const client = new Client();
@@ -36,6 +36,7 @@ export class SSHService {
 
       if (hostConfig.authType === 'password') {
         config.password = hostConfig.password;
+        config.tryKeyboard = true;
       } else if (hostConfig.authType === 'privateKey') {
         if (!hostConfig.privateKey) {
           return reject(new Error('Private key is required'));
@@ -47,6 +48,27 @@ export class SSHService {
       }
 
       let isResolved = false;
+      let closeNotified = false;
+
+      const emitCloseOnce = (hadError: boolean) => {
+        // Guard against stale disconnect events from a replaced session deleting the new session
+        if (this.sessions.get(sessionId)?.client === client) {
+          this.sessions.delete(sessionId);
+        }
+        if (!closeNotified) {
+          closeNotified = true;
+          onClose(hadError);
+        }
+      };
+
+      // Support PAM / KbdInteractiveAuthentication servers when using password auth
+      client.on('keyboard-interactive', (_name, _instructions, _lang, prompts, finish) => {
+        if (hostConfig.authType === 'password' && hostConfig.password !== undefined) {
+          finish(prompts.map(() => hostConfig.password || ''));
+        } else {
+          finish([]);
+        }
+      });
 
       client.on('ready', () => {
         client.shell(
@@ -66,7 +88,7 @@ export class SSHService {
             }
 
             const session = this.sessions.get(sessionId);
-            if (session) {
+            if (session && session.client === client) {
               session.channel = stream;
             }
 
@@ -79,8 +101,7 @@ export class SSHService {
             });
 
             stream.on('close', () => {
-              this.sessions.delete(sessionId);
-              onClose(false);
+              emitCloseOnce(false);
             });
 
             if (!isResolved) {
@@ -100,8 +121,7 @@ export class SSHService {
       });
 
       (client as any).on('close', (hadError?: boolean) => {
-        this.sessions.delete(sessionId);
-        onClose(Boolean(hadError));
+        emitCloseOnce(Boolean(hadError));
       });
 
       this.sessions.set(sessionId, { client, hostConfig });
@@ -109,7 +129,9 @@ export class SSHService {
       try {
         client.connect(config);
       } catch (err: any) {
-        this.sessions.delete(sessionId);
+        if (this.sessions.get(sessionId)?.client === client) {
+          this.sessions.delete(sessionId);
+        }
         reject(err);
       }
     });
@@ -136,15 +158,16 @@ export class SSHService {
   public disconnect(sessionId: string): void {
     const session = this.sessions.get(sessionId);
     if (session) {
+      // Remove first so any synchronous or async close callback sees this session as already replaced/removed
+      this.sessions.delete(sessionId);
       try {
         if (session.channel) {
           session.channel.close();
         }
         session.client.end();
-      } catch (e) {
+      } catch {
         // ignore error on close
       }
-      this.sessions.delete(sessionId);
     }
   }
 

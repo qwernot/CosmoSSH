@@ -19,9 +19,11 @@ import {
   ChevronDown,
   RotateCw,
   Download,
+  Settings2,
 } from 'lucide-react';
 import { HostConfig, CommandSnippet, AppSettings } from '@shared/types';
 import { HostStatsBar } from './HostStatsBar';
+import { SnippetManagerModal } from './SnippetManagerModal';
 
 const DARK_XTERM_THEME = {
   background: '#07090e',
@@ -91,6 +93,7 @@ interface TerminalViewProps {
   onNewSessionForHost: (host: HostConfig) => void;
   onOpenSFTP: (host: HostConfig) => void;
   snippets: CommandSnippet[];
+  onSaveSnippets?: (snippets: CommandSnippet[]) => void;
   settings: AppSettings;
   onUpdateSettings?: (settings: AppSettings) => void;
 }
@@ -114,11 +117,13 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
   onNewSessionForHost,
   onOpenSFTP,
   snippets,
+  onSaveSnippets,
   settings,
   onUpdateSettings,
 }) => {
   const activeSession = sessions.find((s) => s.id === activeSessionId);
   const [showSnippets, setShowSnippets] = useState(false);
+  const [snippetManagerOpen, setSnippetManagerOpen] = useState(false);
   const [plusMenuOpen, setPlusMenuOpen] = useState(false);
   const [zoomNotice, setZoomNotice] = useState<string | null>(null);
   const zoomTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -205,6 +210,11 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
 
       // Ctrl+K -> Let global Quick Connect Palette handle it
       if (event.code === 'KeyK' || event.key === 'k' || event.key === 'K') {
+        return false;
+      }
+
+      // Ctrl+Tab / Ctrl+Shift+Tab -> Let global terminal session switcher handle it
+      if (event.key === 'Tab') {
         return false;
       }
 
@@ -688,7 +698,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
       {/* Snippets Bar (Drawer) */}
       {showSnippets && (
         <div className="p-2.5 bg-cosmo-900 border-b border-cosmo-800 flex items-center gap-2 overflow-x-auto shrink-0 select-none">
-          <span className="text-[11px] font-bold text-cosmo-cyan px-2 flex items-center gap-1">
+          <span className="text-[11px] font-bold text-cosmo-cyan px-2 flex items-center gap-1 shrink-0">
             <Command className="w-3 h-3" /> 快捷执行:
           </span>
           {snippets.map((snip) => (
@@ -702,6 +712,16 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
               <span>{snip.name}</span>
             </button>
           ))}
+          {onSaveSnippets && (
+            <button
+              type="button"
+              onClick={() => setSnippetManagerOpen(true)}
+              className="px-2.5 py-1 rounded-lg bg-cosmo-850 hover:bg-cosmo-800 text-cosmo-cyan text-xs font-medium flex items-center gap-1 border border-dashed border-cosmo-cyan/40 transition-colors shrink-0 ml-auto cursor-pointer"
+              title="添加、编辑或删除自定义常用命令"
+            >
+              <Settings2 className="w-3 h-3" /> 管理命令
+            </button>
+          )}
         </div>
       )}
 
@@ -774,6 +794,17 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
           />
         ))}
       </div>
+
+      {/* Snippets Manager Modal */}
+      {onSaveSnippets && (
+        <SnippetManagerModal
+          isOpen={snippetManagerOpen}
+          onClose={() => setSnippetManagerOpen(false)}
+          snippets={snippets}
+          onSaveSnippets={onSaveSnippets}
+          onRunSnippet={handleSendSnippet}
+        />
+      )}
     </div>
   );
 };

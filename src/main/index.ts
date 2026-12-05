@@ -40,6 +40,8 @@ function createWindow() {
 
   const iconPath = path.join(__dirname, '../../build/icon.png');
   const windowIcon = fs.existsSync(iconPath) ? nativeImage.createFromPath(iconPath) : undefined;
+  const savedTheme = store.getData().settings?.theme;
+  const initialBgColor = savedTheme === 'cosmo-dark' ? '#07090e' : '#f1f5f9';
 
   mainWindow = new BrowserWindow({
     title: 'CosmoSSH',
@@ -49,7 +51,7 @@ function createWindow() {
     minWidth: 1000,
     minHeight: 650,
     frame: false,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: initialBgColor,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       sandbox: false,

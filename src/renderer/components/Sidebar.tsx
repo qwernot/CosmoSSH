@@ -75,7 +75,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 onClick={() => onSelectTab(item.id)}
                 className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 ${
                   isActive
-                    ? 'bg-cosmo-800 text-white shadow-md border border-cosmo-cyan/30 text-cosmo-cyan'
+                    ? 'bg-cosmo-800 shadow-md border border-cosmo-cyan/30 text-cosmo-cyan'
                     : 'text-slate-400 hover:text-slate-200 hover:bg-cosmo-850'
                 }`}
               >

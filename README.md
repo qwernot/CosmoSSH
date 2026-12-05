@@ -11,21 +11,24 @@ CosmoSSH 是专为运维、开发者和极客打造的新一代轻量级、高�
 - **官方 Releases 发布页**：[https://github.com/qwernot/CosmoSSH/releases](https://github.com/qwernot/CosmoSSH/releases)
 - **作者个人主页**：[https://666228.xyz](https://666228.xyz)
 
-| 平台 | 最新安装包 (v1.0.9) | 格式 | 说明 |
+| 平台 | 最新安装包 (v1.1.0) | 格式 | 说明 |
 | :--- | :--- | :--- | :--- |
-| **Windows 64位 (标准安装向导)** | [CosmoSSH-1.0.9-Setup.exe](https://github.com/qwernot/CosmoSSH/releases) | `.exe` NSIS 安装包 | 支持自定义安装目录、桌面与开始菜单快捷方式 |
-| **Windows 64位 (便携版)** | [CosmoSSH-1.0.9-win.zip](https://github.com/qwernot/CosmoSSH/releases) | `.zip` 便携压缩包 | 解压后双击 `CosmoSSH.exe` 即可直接使用 |
-| **Windows 64位 (极小体积)** | [CosmoSSH-1.0.9-win.7z](https://github.com/qwernot/CosmoSSH/releases) | `.7z` 高压缩包 | 7z 高压缩绿色版 |
-| **Linux (Debian/Ubuntu)** | [cosmossh_1.0.9_amd64.deb](https://github.com/qwernot/CosmoSSH/releases) | `.deb` 标准包 | `sudo dpkg -i cosmossh_1.0.9_amd64.deb` |
+| **Windows 64位 (标准安装向导)** | [CosmoSSH-1.1.0-Setup.exe](https://github.com/qwernot/CosmoSSH/releases) | `.exe` NSIS 安装包 | 支持自定义安装目录、桌面与开始菜单快捷方式 |
+| **Windows 64位 (便携版)** | [CosmoSSH-1.1.0-win.zip](https://github.com/qwernot/CosmoSSH/releases) | `.zip` 便携压缩包 | 解压后双击 `CosmoSSH.exe` 即可直接使用 |
+| **Windows 64位 (极小体积)** | [CosmoSSH-1.1.0-win.7z](https://github.com/qwernot/CosmoSSH/releases) | `.7z` 高压缩包 | 7z 高压缩绿色版 |
+| **Linux (Debian/Ubuntu)** | [cosmossh_1.1.0_amd64.deb](https://github.com/qwernot/CosmoSSH/releases) | `.deb` 标准包 | `sudo dpkg -i cosmossh_1.1.0_amd64.deb` |
 
 > 💡 **Windows 打开提示「Windows 已保护你的电脑 / 存在风险」的解决方法**：  
 > CosmoSSH 为个人开源项目，未购买每年昂贵的商业 EV 代码签名证书。若 Windows 弹出安全警告：点击弹窗中的「**更多信息 (More info)**」➔ 点击「**仍要运行 (Run anyway)**」即可（仅需首次操作）。或右键解压后的 `CosmoSSH.exe` ➔ 选择「属性」➔ 勾选最下方的「**解除锁定 (Unblock)**」确定即可。
 
 ---
 
-## 核心特性 (v1.0.9)
+## 核心特性 (v1.1.0)
 
-- ⚡ **全局快捷连接面板 (`Ctrl+K`)**：任意页面毫秒模糊检索主机名/IP/分组/标签，回车直连 SSH、`Shift+回车` 直达 SFTP。
+- 🔐 **全协议兼容与底层加固**：支持 `keyboard-interactive` (PAM/堡垒机) 认证、本地原子写入防损、暗黑/白天启动零闪烁、SFTP 软链接安全防护与平滑目录进度条。
+- ⚡ **全局快捷连接面板 (`Ctrl+K`) & 终端标签快捷键 (`Ctrl+Tab`)**：任意页面毫秒模糊检索主机名/IP/分组/标签，回车直连 SSH、`Shift+回车` 直达 SFTP，多会话一键循环切换。
+- 🛠️ **自定义常用命令片段 (Snippets)**：内置可视化命令管理弹窗，支持新增/编辑/删除常用运维指令并随云同步跨端同步。
+- 📂 **SFTP 进阶能力**：支持**可视化 `chmod` 权限编辑器**、**双栏多选批量上传/下载/删除**、**目录实时文件名筛选**、**隐藏文件开关**、**可点击路径面包屑**与 **Windows 盘符一键切换**。
 - ☀️ **默认明亮白天主题 + 日/夜一键切换 + 终端黑底选项**：默认采用高对比度清爽白天模式，顶栏与设置页均支持一键秒切暗黑/白天主题，且支持**浅色模式下保持终端黑底**。
 - 🖥️ **终端体验增强**：支持 **`Ctrl+鼠标滚轮`** 实时无级缩放字号并持久保存、工具栏**一键导出当前会话日志 (`.log`)**、断线一键重连与 `Ctrl+F` 日志搜索。
 - 📂 **SFTP 进阶能力**：支持**可视化 `chmod` 权限编辑器**、**双栏多选批量上传/下载/删除**、**目录实时文件名筛选**与**隐藏文件开关**。

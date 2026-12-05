@@ -22,6 +22,7 @@ import {
   Eye,
   EyeOff,
   X,
+  ChevronRight,
 } from 'lucide-react';
 import { HostConfig, SFTPFileItem, TransferQueueItem } from '@shared/types';
 import { formatBytes, formatDate, formatPermissions } from '../../utils/format';
@@ -747,6 +748,46 @@ export const SFTPView: React.FC<SFTPViewProps> = ({ isVisible, hosts, initialHos
                 <FilePlus className="w-3.5 h-3.5" /> 新建文件
               </button>
             </div>
+          </div>
+
+          {/* Clickable Remote Path Breadcrumb Strip */}
+          <div className="px-3 py-1.5 bg-cosmo-950/70 border-b border-cosmo-800/80 flex items-center gap-1 overflow-x-auto text-[11px] font-mono shrink-0 select-none">
+            <button
+              type="button"
+              onClick={() => handleNavigate('/')}
+              className={`px-1.5 py-0.5 rounded-md transition-colors cursor-pointer shrink-0 ${
+                currentPath === '/'
+                  ? 'bg-cosmo-cyan/15 text-cosmo-cyan font-bold'
+                  : 'text-slate-400 hover:text-cosmo-cyan hover:bg-cosmo-850'
+              }`}
+              title="根目录 /"
+            >
+              /
+            </button>
+            {currentPath
+              .split('/')
+              .filter(Boolean)
+              .map((segment, idx, arr) => {
+                const segPath = '/' + arr.slice(0, idx + 1).join('/');
+                const isLast = idx === arr.length - 1;
+                return (
+                  <React.Fragment key={segPath}>
+                    <ChevronRight className="w-3 h-3 text-slate-600 shrink-0" />
+                    <button
+                      type="button"
+                      onClick={() => handleNavigate(segPath)}
+                      className={`px-1.5 py-0.5 rounded-md transition-colors cursor-pointer shrink-0 max-w-[160px] truncate ${
+                        isLast
+                          ? 'bg-cosmo-cyan/15 text-cosmo-cyan font-bold'
+                          : 'text-slate-300 hover:text-cosmo-cyan hover:bg-cosmo-850'
+                      }`}
+                      title={`跳转至 ${segPath}`}
+                    >
+                      {segment}
+                    </button>
+                  </React.Fragment>
+                );
+              })}
           </div>
 
           {/* Remote Search Filter, Hidden Files Toggle & Batch Actions Bar */}

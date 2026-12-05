@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { CloudSyncConfig, AppDataPayload } from '@shared/types';
 import { encryptData, decryptData } from '../../utils/crypto';
+import { ConfirmDialog } from '../Common/DialogModal';
 
 interface SyncViewProps {
   syncConfig: CloudSyncConfig;
@@ -43,6 +44,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
 
   const [testing, setTesting] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [confirmPullOpen, setConfirmPullOpen] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
 
   const handleSaveSettings = () => {
@@ -233,7 +235,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
           <div className="text-xs space-y-1">
             <h4 className="font-bold text-slate-100 text-sm">零知识加密安全保障 (Zero-Knowledge E2EE)</h4>
             <p className="text-slate-300 leading-relaxed">
-              您的所有服务器主机信息、SSH 登录密码和私钥均在客户端本地通过 **AES-256-GCM**（结合 PBKDF2 100,000 次密钥哈希）进行加密后再传输。Cloudflare 仅充当密文存储介质，任何第三方甚至 Cloudflare 自身均完全无法解密查看您的服务器密码。
+              您的所有服务器主机信息、SSH 登录密码和私钥均在客户端本地通过 <strong className="text-cosmo-cyan font-semibold">AES-256-GCM</strong>（结合 PBKDF2 100,000 次密钥哈希）进行加密后再传输。Cloudflare 仅充当密文存储介质，任何第三方甚至 Cloudflare 自身均完全无法解密查看您的服务器密码。
             </p>
           </div>
         </div>
@@ -380,15 +382,42 @@ export const SyncView: React.FC<SyncViewProps> = ({
             </div>
 
             <button
-              onClick={handlePullFromCloud}
+              onClick={() => {
+                if (!workerUrl.trim() || !token.trim()) {
+                  setStatusMessage({ type: 'error', text: '请填写完整的 Worker URL 和 Sync Token' });
+                  return;
+                }
+                if (!masterPassword) {
+                  setStatusMessage({ type: 'error', text: '请提供端到端加解密主密码 (Master Password) 以便解密云端数据' });
+                  return;
+                }
+                if (appData.hosts.length > 0) {
+                  setConfirmPullOpen(true);
+                } else {
+                  handlePullFromCloud();
+                }
+              }}
               disabled={syncing}
-              className="w-full py-2.5 rounded-xl text-xs font-bold bg-cosmo-800 hover:bg-cosmo-700 text-cosmo-cyan border border-cosmo-cyan/30 flex items-center justify-center gap-2 disabled:opacity-50"
+              className="w-full py-2.5 rounded-xl text-xs font-bold bg-cosmo-800 hover:bg-cosmo-700 text-cosmo-cyan border border-cosmo-cyan/30 flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
             >
               <DownloadCloud className="w-4 h-4" /> 立即拉取并解密
             </button>
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        isOpen={confirmPullOpen}
+        title="确认从云端拉取并覆盖本地数据"
+        message={`当前本地已有 ${appData.hosts.length} 台服务器配置，拉取云端备份后将用云端数据覆盖本地列表。确定继续吗？`}
+        confirmText="确认拉取覆盖"
+        danger={true}
+        onConfirm={() => {
+          setConfirmPullOpen(false);
+          handlePullFromCloud();
+        }}
+        onCancel={() => setConfirmPullOpen(false)}
+      />
     </div>
   );
 };

@@ -220,6 +220,8 @@ export const api = {
       ipcRenderer.invoke('localFs:list', dirPath),
     getSpecialDirs: (): Promise<{ desktop: string; downloads: string; home: string }> =>
       ipcRenderer.invoke('localFs:getSpecialDirs'),
+    getDrives: (): Promise<string[]> =>
+      ipcRenderer.invoke('localFs:getDrives'),
     mkdir: (dirPath: string): Promise<boolean> =>
       ipcRenderer.invoke('localFs:mkdir', dirPath),
     delete: (targetPath: string): Promise<boolean> =>

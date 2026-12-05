@@ -15,6 +15,7 @@ import {
   Eye,
   EyeOff,
   X,
+  HardDrive,
 } from 'lucide-react';
 import { SFTPFileItem } from '@shared/types';
 import { formatBytes, formatDate } from '../../utils/format';
@@ -46,6 +47,7 @@ export const LocalFilePane: React.FC<LocalFilePaneProps> = ({
     downloads: '',
     home: '',
   });
+  const [drives, setDrives] = useState<string[]>([]);
 
   // Custom Dialog states (replaces unsupported window.prompt / confirm)
   const [mkdirOpen, setMkdirOpen] = useState(false);
@@ -60,12 +62,18 @@ export const LocalFilePane: React.FC<LocalFilePaneProps> = ({
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const dragCounter = useRef(0);
 
-  // Load special directories on mount
+  // Load special directories & system drives on mount
   useEffect(() => {
     window.cosmossh.localFs.getSpecialDirs().then((dirs) => {
       setSpecialDirs(dirs);
       if (!currentPath && dirs.desktop) {
         onPathChange(dirs.desktop);
+      }
+    }).catch(console.error);
+
+    window.cosmossh.localFs.getDrives().then((list) => {
+      if (Array.isArray(list)) {
+        setDrives(list);
       }
     }).catch(console.error);
   }, []);
@@ -281,14 +289,14 @@ export const LocalFilePane: React.FC<LocalFilePaneProps> = ({
       )}
 
       {/* Pane Top Bar: Title & Quick Directory Shortcuts */}
-      <div className="h-12 px-3 border-b border-cosmo-800 flex items-center justify-between shrink-0 bg-cosmo-900/50">
+      <div className="min-h-12 px-3 py-1.5 border-b border-cosmo-800 flex flex-wrap items-center justify-between gap-1.5 shrink-0 bg-cosmo-900/50">
         <div className="flex items-center gap-2">
           <Monitor className="w-4 h-4 text-emerald-400" />
           <span className="text-xs font-bold text-slate-200">本地电脑</span>
         </div>
 
-        {/* Quick Jump Shortcuts: Desktop, Downloads, Home */}
-        <div className="flex items-center gap-1">
+        {/* Quick Jump Shortcuts: Desktop, Downloads, Home & Windows Drives */}
+        <div className="flex flex-wrap items-center gap-1">
           {specialDirs.desktop && (
             <button
               onClick={() => onPathChange(specialDirs.desktop)}
@@ -315,6 +323,30 @@ export const LocalFilePane: React.FC<LocalFilePaneProps> = ({
             >
               <Home className="w-3 h-3" /> 家目录
             </button>
+          )}
+          {drives.length > 0 && (
+            <div className="flex items-center gap-1 pl-1 ml-0.5 border-l border-cosmo-800">
+              {drives.map((drive) => {
+                const isActiveDrive = currentPath.toUpperCase().startsWith(drive.toUpperCase());
+                const label = drive === '/' ? '/' : drive.replace(/\\+$/, '');
+                return (
+                  <button
+                    key={drive}
+                    type="button"
+                    onClick={() => onPathChange(drive)}
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-semibold flex items-center gap-0.5 border transition-colors cursor-pointer ${
+                      isActiveDrive
+                        ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
+                        : 'bg-cosmo-950/70 text-slate-400 border-cosmo-800 hover:text-emerald-400 hover:border-cosmo-700'
+                    }`}
+                    title={`切换至磁盘 ${drive}`}
+                  >
+                    <HardDrive className="w-2.5 h-2.5" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
           )}
         </div>
       </div>

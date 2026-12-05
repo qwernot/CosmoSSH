@@ -9,12 +9,26 @@ interface SFTPSession {
   sftp: SFTPWrapper;
   isDedicatedClient: boolean;
   currentPath: string;
+  fingerprint: string;
 }
 
 const MAX_EDITABLE_FILE_BYTES = 2 * 1024 * 1024; // 2 MB
 
+function buildHostFingerprint(hostConfig: HostConfig): string {
+  return [
+    hostConfig.host,
+    hostConfig.port || 22,
+    hostConfig.username,
+    hostConfig.authType,
+    hostConfig.password || '',
+    hostConfig.privateKey || '',
+    hostConfig.passphrase || '',
+  ].join('\0');
+}
+
 export class SFTPService {
   private sessions = new Map<string, SFTPSession>();
+  private pendingSessions = new Map<string, Promise<SFTPSession>>();
 
   constructor(private sshService: SSHService) {}
 
@@ -22,11 +36,33 @@ export class SFTPService {
     sessionId: string,
     hostConfig: HostConfig
   ): Promise<SFTPSession> {
+    const fingerprint = buildHostFingerprint(hostConfig);
     const existing = this.sessions.get(sessionId);
     if (existing) {
-      return existing;
+      if (existing.fingerprint === fingerprint) {
+        return existing;
+      }
+      // Host credentials/address changed: tear down stale cached SFTP session
+      this.disconnect(sessionId);
     }
 
+    const pending = this.pendingSessions.get(sessionId);
+    if (pending) {
+      return pending;
+    }
+
+    const connectPromise = this.openSessionInternal(sessionId, hostConfig, fingerprint).finally(() => {
+      this.pendingSessions.delete(sessionId);
+    });
+    this.pendingSessions.set(sessionId, connectPromise);
+    return connectPromise;
+  }
+
+  private openSessionInternal(
+    sessionId: string,
+    hostConfig: HostConfig,
+    fingerprint: string
+  ): Promise<SFTPSession> {
     // Check if there is an active SSH terminal client we can reuse
     const terminalClient = this.sshService.getClient(sessionId);
     if (terminalClient) {
@@ -38,7 +74,15 @@ export class SFTPService {
             sftp,
             isDedicatedClient: false,
             currentPath: '.',
+            fingerprint,
           };
+          const evict = () => {
+            if (this.sessions.get(sessionId) === session) {
+              this.sessions.delete(sessionId);
+            }
+          };
+          sftp.on('close', evict);
+          (terminalClient as any).once('close', evict);
           this.sessions.set(sessionId, session);
           resolve(session);
         });
@@ -58,6 +102,7 @@ export class SFTPService {
 
     if (hostConfig.authType === 'password') {
       config.password = hostConfig.password;
+      config.tryKeyboard = true;
     } else if (hostConfig.authType === 'privateKey') {
       config.privateKey = hostConfig.privateKey;
       if (hostConfig.passphrase) {
@@ -66,36 +111,70 @@ export class SFTPService {
     }
 
     return new Promise((resolve, reject) => {
+      let settled = false;
+
+      // Support PAM / KbdInteractiveAuthentication servers when using password auth
+      client.on('keyboard-interactive', (_name, _instructions, _lang, prompts, finish) => {
+        if (hostConfig.authType === 'password' && hostConfig.password !== undefined) {
+          finish(prompts.map(() => hostConfig.password || ''));
+        } else {
+          finish([]);
+        }
+      });
+
       client.on('ready', () => {
         client.sftp((err, sftp) => {
           if (err) {
             client.end();
-            return reject(err);
+            if (!settled) {
+              settled = true;
+              reject(err);
+            }
+            return;
           }
           const session: SFTPSession = {
             client,
             sftp,
             isDedicatedClient: true,
             currentPath: '.',
+            fingerprint,
           };
+          sftp.on('close', () => {
+            if (this.sessions.get(sessionId) === session) {
+              this.sessions.delete(sessionId);
+            }
+          });
           this.sessions.set(sessionId, session);
-          resolve(session);
+          if (!settled) {
+            settled = true;
+            resolve(session);
+          }
         });
       });
 
       client.on('error', (err) => {
-        this.sessions.delete(sessionId);
-        reject(err);
+        if (this.sessions.get(sessionId)?.client === client) {
+          this.sessions.delete(sessionId);
+        }
+        if (!settled) {
+          settled = true;
+          reject(err);
+        }
       });
 
       client.on('close', () => {
-        this.sessions.delete(sessionId);
+        if (this.sessions.get(sessionId)?.client === client) {
+          this.sessions.delete(sessionId);
+        }
       });
 
       try {
         client.connect(config);
       } catch (e) {
-        reject(e);
+        if (!settled) {
+          settled = true;
+          reject(e);
+        }
       }
     });
   }
@@ -103,6 +182,15 @@ export class SFTPService {
   private statRemote(sftp: SFTPWrapper, remotePath: string): Promise<Stats> {
     return new Promise((resolve, reject) => {
       sftp.stat(remotePath, (err, stats) => {
+        if (err) return reject(err);
+        resolve(stats);
+      });
+    });
+  }
+
+  private lstatRemote(sftp: SFTPWrapper, remotePath: string): Promise<Stats> {
+    return new Promise((resolve, reject) => {
+      sftp.lstat(remotePath, (err, stats) => {
         if (err) return reject(err);
         resolve(stats);
       });
@@ -231,6 +319,69 @@ export class SFTPService {
     });
   }
 
+  private computeLocalTotalBytes(localPath: string): number {
+    try {
+      const stats = fs.lstatSync(localPath);
+      if (stats.isSymbolicLink()) return 0;
+      if (!stats.isDirectory()) return stats.size;
+      let total = 0;
+      for (const entry of fs.readdirSync(localPath)) {
+        total += this.computeLocalTotalBytes(path.join(localPath, entry));
+      }
+      return total;
+    } catch {
+      return 0;
+    }
+  }
+
+  private async uploadRecursive(
+    sftp: SFTPWrapper,
+    localPath: string,
+    remotePath: string,
+    tracker: { transferred: number; total: number },
+    onProgress?: (transferred: number, total: number) => void
+  ): Promise<void> {
+    const stats = fs.lstatSync(localPath);
+    if (stats.isSymbolicLink()) {
+      return;
+    }
+
+    if (stats.isDirectory()) {
+      await this.ensureRemoteDir(sftp, remotePath);
+      const entries = fs.readdirSync(localPath);
+      for (const entry of entries) {
+        const subLocal = path.join(localPath, entry);
+        const subRemote = remotePath.endsWith('/') ? `${remotePath}${entry}` : `${remotePath}/${entry}`;
+        await this.uploadRecursive(sftp, subLocal, subRemote, tracker, onProgress);
+      }
+      return;
+    }
+
+    const fileSize = stats.size;
+    const baseTransferred = tracker.transferred;
+    await new Promise<void>((resolve, reject) => {
+      sftp.fastPut(
+        localPath,
+        remotePath,
+        {
+          step: (fileTransferred) => {
+            if (onProgress) {
+              onProgress(baseTransferred + fileTransferred, Math.max(tracker.total, baseTransferred + fileTransferred));
+            }
+          },
+        },
+        (err) => {
+          if (err) return reject(err);
+          tracker.transferred = baseTransferred + fileSize;
+          if (onProgress) {
+            onProgress(tracker.transferred, Math.max(tracker.total, tracker.transferred));
+          }
+          resolve();
+        }
+      );
+    });
+  }
+
   public async upload(
     sessionId: string,
     hostConfig: HostConfig,
@@ -239,47 +390,55 @@ export class SFTPService {
     onProgress?: (transferred: number, total: number) => void
   ): Promise<void> {
     const session = await this.getOrOpenSession(sessionId, hostConfig);
-    const stats = fs.statSync(localPath);
+    const total = Math.max(1, this.computeLocalTotalBytes(localPath));
+    const tracker = { transferred: 0, total };
+    await this.uploadRecursive(session.sftp, localPath, remotePath, tracker, onProgress);
+    if (onProgress) onProgress(tracker.total, tracker.total);
+  }
 
-    if (stats.isDirectory()) {
-      await this.ensureRemoteDir(session.sftp, remotePath);
-      const entries = fs.readdirSync(localPath);
+  private async computeRemoteTotalBytes(sftp: SFTPWrapper, remotePath: string, depth: number = 0): Promise<number> {
+    if (depth > 32) return 0;
+    try {
+      const stats = await this.lstatRemote(sftp, remotePath);
+      if (stats.isSymbolicLink()) return 0;
+      if (!stats.isDirectory()) return stats.size || 0;
+      const entries = await new Promise<any[]>((resolve, reject) => {
+        sftp.readdir(remotePath, (err, list) => (err ? reject(err) : resolve(list)));
+      });
+      let total = 0;
       for (const entry of entries) {
-        const subLocal = path.join(localPath, entry);
-        const subRemote = remotePath.endsWith('/') ? `${remotePath}${entry}` : `${remotePath}/${entry}`;
-        await this.upload(sessionId, hostConfig, subLocal, subRemote, onProgress);
-      }
-      return;
-    }
-
-    const total = stats.size;
-    return new Promise((resolve, reject) => {
-      session.sftp.fastPut(
-        localPath,
-        remotePath,
-        {
-          step: (transferred, _chunk, totalBytes) => {
-            if (onProgress) {
-              onProgress(transferred, totalBytes || total);
-            }
-          },
-        },
-        (err) => {
-          if (err) return reject(err);
-          if (onProgress) onProgress(total, total);
-          resolve();
+        if (entry.filename === '.' || entry.filename === '..') continue;
+        const mode = entry.attrs?.mode ?? 0;
+        if ((mode & 0o170000) === 0o120000) continue; // skip symlinks to prevent loops
+        if ((mode & 0o170000) === 0o040000) {
+          const subRemote = remotePath.endsWith('/') ? `${remotePath}${entry.filename}` : `${remotePath}/${entry.filename}`;
+          total += await this.computeRemoteTotalBytes(sftp, subRemote, depth + 1);
+        } else {
+          total += entry.attrs?.size || 0;
         }
-      );
-    });
+      }
+      return total;
+    } catch {
+      return 0;
+    }
   }
 
   private async downloadRecursive(
     sftp: SFTPWrapper,
     remotePath: string,
     localPath: string,
-    onProgress?: (transferred: number, total: number) => void
+    tracker: { transferred: number; total: number },
+    onProgress?: (transferred: number, total: number) => void,
+    isRoot: boolean = false
   ): Promise<void> {
-    const stats = await this.statRemote(sftp, remotePath);
+    // Use lstat for child items to prevent infinite symlink loops; allow stat on explicitly selected root item
+    const stats = isRoot
+      ? await this.statRemote(sftp, remotePath)
+      : await this.lstatRemote(sftp, remotePath);
+
+    if (!isRoot && stats.isSymbolicLink()) {
+      return;
+    }
 
     if (stats.isDirectory()) {
       fs.mkdirSync(localPath, { recursive: true });
@@ -292,28 +451,34 @@ export class SFTPService {
 
       for (const entry of entries) {
         if (entry.filename === '.' || entry.filename === '..') continue;
+        const mode = entry.attrs?.mode ?? 0;
+        if ((mode & 0o170000) === 0o120000) continue; // safely skip symlinks inside directory
         const subRemote = remotePath.endsWith('/') ? `${remotePath}${entry.filename}` : `${remotePath}/${entry.filename}`;
         const subLocal = path.join(localPath, entry.filename);
-        await this.downloadRecursive(sftp, subRemote, subLocal, onProgress);
+        await this.downloadRecursive(sftp, subRemote, subLocal, tracker, onProgress, false);
       }
       return;
     }
 
-    const total = stats.size;
-    return new Promise((resolve, reject) => {
+    const fileSize = stats.size || 0;
+    const baseTransferred = tracker.transferred;
+    await new Promise<void>((resolve, reject) => {
       sftp.fastGet(
         remotePath,
         localPath,
         {
-          step: (transferred, _chunk, totalBytes) => {
+          step: (fileTransferred) => {
             if (onProgress) {
-              onProgress(transferred, totalBytes || total);
+              onProgress(baseTransferred + fileTransferred, Math.max(tracker.total, baseTransferred + fileTransferred));
             }
           },
         },
         (err) => {
           if (err) return reject(err);
-          if (onProgress) onProgress(total, total);
+          tracker.transferred = baseTransferred + fileSize;
+          if (onProgress) {
+            onProgress(tracker.transferred, Math.max(tracker.total, tracker.transferred));
+          }
           resolve();
         }
       );
@@ -328,7 +493,10 @@ export class SFTPService {
     onProgress?: (transferred: number, total: number) => void
   ): Promise<void> {
     const session = await this.getOrOpenSession(sessionId, hostConfig);
-    await this.downloadRecursive(session.sftp, remotePath, localPath, onProgress);
+    const total = Math.max(1, await this.computeRemoteTotalBytes(session.sftp, remotePath));
+    const tracker = { transferred: 0, total };
+    await this.downloadRecursive(session.sftp, remotePath, localPath, tracker, onProgress, true);
+    if (onProgress) onProgress(tracker.total, tracker.total);
   }
 
   private async deleteDirRecursive(sftp: SFTPWrapper, remoteDir: string): Promise<void> {
@@ -342,6 +510,7 @@ export class SFTPService {
     for (const entry of entries) {
       if (entry.filename === '.' || entry.filename === '..') continue;
       const childPath = remoteDir.endsWith('/') ? `${remoteDir}${entry.filename}` : `${remoteDir}/${entry.filename}`;
+      // Only recurse into real directories (mode 0o040000); symlinks (0o120000) are safely unlinked without following
       const isChildDir = (entry.attrs.mode & 0o170000) === 0o040000;
       if (isChildDir) {
         await this.deleteDirRecursive(sftp, childPath);
@@ -428,14 +597,14 @@ export class SFTPService {
   public disconnect(sessionId: string): void {
     const session = this.sessions.get(sessionId);
     if (session) {
+      this.sessions.delete(sessionId);
       if (session.isDedicatedClient) {
         try {
           session.client.end();
-        } catch (e) {
+        } catch {
           // ignore
         }
       }
-      this.sessions.delete(sessionId);
     }
   }
 
