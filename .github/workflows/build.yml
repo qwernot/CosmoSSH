@@ -129,23 +129,15 @@ jobs:
 
             ### 📦 最新安装包下载
             所有平台的最新安装包（Windows 标准安装向导 `Setup.exe`、Windows 便携 `.zip` / `.7z`、Linux `.deb`）均已由 GitHub Actions 原生构建并发布在下方 Assets 列表中：
-            - **Windows 标准安装向导**：`CosmoSSH-1.1.0-Setup.exe`（支持自定义安装路径、创建桌面与开始菜单快捷方式、卸载保留用户数据）
-            - **Windows 绿色便携版**：`CosmoSSH-1.1.0-win.zip` / `CosmoSSH-1.1.0-win.7z`
-            - **Linux (Debian / Ubuntu)**：`cosmossh_1.1.0_amd64.deb`
+            - **Windows 标准安装向导**：`CosmoSSH-1.1.1-Setup.exe`（支持自定义安装路径、创建桌面与开始菜单快捷方式、卸载保留用户数据）
+            - **Windows 绿色便携版**：`CosmoSSH-1.1.1-win.zip` / `CosmoSSH-1.1.1-win.7z`
+            - **Linux (Debian / Ubuntu)**：`cosmossh_1.1.1_amd64.deb`
 
             ### 🚀 本次更新亮点 (${{ github.ref_name }})
-            - 🔐 **SSH / SFTP 底层连接与稳定性全面加固**：
-              - 补齐 `keyboard-interactive` (PAM / 堡垒机) 交互式密码认证支持，彻底解决部分 Linux/macOS 服务器密码正确却认证失败的问题。
-              - 修复 SSH 重连竞态误删新会话的问题，且重连时自动读取修改后的最新密码/端口配置。
-              - 修复 SFTP 改密/改端口缓存不刷新、并发建连泄漏、软链接递归死循环风险，并优化文件夹递归上传/下载的平滑累计进度条。
-              - 本地配置存储升级为原子写入（`.tmp` -> `rename`），杜绝异常强退导致配置文件损坏。
-            - 🛠️ **高频实用功能新增**：
-              - **常用命令片段 (Snippets) 可视化管理**：支持自由新增、编辑、删除自定义运维命令，并随 Cloudflare E2EE 云同步跨设备同步。
-              - **SFTP Windows 盘符一键切换 & 远程可点击面包屑导航**：本地栏自动检测本机盘符（`C:`/`D:`/`E:`）一键直达，远程栏支持点击任意层级路径瞬间跳转。
-              - **终端多标签快捷键**：新增 `Ctrl+Tab` / `Ctrl+Shift+Tab` 快速切换活动终端标签页。
-            - ✨ **界面与交互细节打磨**：
-              - 修复暗黑模式冷启动闪白屏问题、修复侧边栏浅色模式更新提示对比度与云同步文案星号显示、云端拉取覆盖前增加二次安全确认。
-              - 远程文件在线编辑器支持 `Tab` 键 2 空格缩进、未保存状态角标与关闭前未保存修改提醒。
+            - 🐛 **修复终端 `Ctrl+V` 粘贴两遍问题**：拦截 `Ctrl+V` / `Ctrl+Shift+V` 原生默认事件防止 xterm 隐藏输入框重复触发，并统一改用 `term.paste()` 支持 Bracketed Paste 模式；同时 `Ctrl+C` 复制选区后自动取消选中，再按即可顺畅发送 `^C` 中断信号。
+            - 🐛 **修复终端长命令/连续退格删除窜行问题**：
+              - 修复 SSH 建连阶段 `resize` 被丢弃导致远端 PTY 停留在默认 `24×80`、与实际窗口列数不一致的问题，改为建连前缓存真实窗口尺寸、连上后立即同步。
+              - 为终端容器接入 `ResizeObserver` 与 `term.onResize`，无论是窗口缩放、最大化、开关常用命令栏还是修改字号，远端 PTY 行列数始终 100% 实时同步，彻底消除退格窜行与行内覆盖。
           draft: false
           prerelease: false
           generate_release_notes: false

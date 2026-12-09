@@ -5,10 +5,13 @@ interface SSHSession {
   client: Client;
   channel?: ClientChannel;
   hostConfig: HostConfig;
+  rows: number;
+  cols: number;
 }
 
 export class SSHService {
   private sessions = new Map<string, SSHSession>();
+  private pendingSizes = new Map<string, { rows: number; cols: number }>();
 
   public connect(
     sessionId: string,
@@ -21,6 +24,9 @@ export class SSHService {
   ): Promise<void> {
     return new Promise((resolve, reject) => {
       // Disconnect existing session safely before establishing a new one
+      const pending = this.pendingSizes.get(sessionId);
+      const effectiveRows = pending?.rows || rows || 24;
+      const effectiveCols = pending?.cols || cols || 80;
       this.disconnect(sessionId);
 
       const client = new Client();
@@ -71,11 +77,14 @@ export class SSHService {
       });
 
       client.on('ready', () => {
+        const currentSession = this.sessions.get(sessionId);
+        const initialRows = currentSession?.rows || rows || 24;
+        const initialCols = currentSession?.cols || cols || 80;
         client.shell(
           {
             term: 'xterm-256color',
-            rows: rows || 24,
-            cols: cols || 80,
+            rows: initialRows,
+            cols: initialCols,
           },
           (err, stream) => {
             if (err) {
@@ -90,6 +99,14 @@ export class SSHService {
             const session = this.sessions.get(sessionId);
             if (session && session.client === client) {
               session.channel = stream;
+              // Sync again if resize arrived while shell channel was opening
+              if (session.rows !== initialRows || session.cols !== initialCols) {
+                try {
+                  stream.setWindow(session.rows, session.cols, 0, 0);
+                } catch {
+                  // ignore
+                }
+              }
             }
 
             stream.on('data', (data: Buffer) => {
@@ -124,7 +141,12 @@ export class SSHService {
         emitCloseOnce(Boolean(hadError));
       });
 
-      this.sessions.set(sessionId, { client, hostConfig });
+      this.sessions.set(sessionId, {
+        client,
+        hostConfig,
+        rows: effectiveRows,
+        cols: effectiveCols,
+      });
 
       try {
         client.connect(config);
@@ -147,15 +169,29 @@ export class SSHService {
   }
 
   public resize(sessionId: string, rows: number, cols: number): boolean {
+    if (rows <= 0 || cols <= 0) {
+      return false;
+    }
+    this.pendingSizes.set(sessionId, { rows, cols });
     const session = this.sessions.get(sessionId);
-    if (session && session.channel) {
-      session.channel.setWindow(rows, cols, 0, 0);
+    if (!session) {
       return true;
     }
-    return false;
+    session.rows = rows;
+    session.cols = cols;
+    if (session.channel) {
+      try {
+        session.channel.setWindow(rows, cols, 0, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    return true;
   }
 
   public disconnect(sessionId: string): void {
+    this.pendingSizes.delete(sessionId);
     const session = this.sessions.get(sessionId);
     if (session) {
       // Remove first so any synchronous or async close callback sees this session as already replaced/removed

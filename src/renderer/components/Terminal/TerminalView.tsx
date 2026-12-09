@@ -171,6 +171,20 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
     }
   };
 
+  const safeFitAndResize = (sid: string, instance: TerminalInstance) => {
+    if (!instance.element || instance.element.clientWidth < 50 || instance.element.clientHeight < 50) {
+      return;
+    }
+    try {
+      instance.fit.fit();
+      if (instance.term.rows > 0 && instance.term.cols > 0) {
+        window.cosmossh.ssh.resize(sid, instance.term.rows, instance.term.cols);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
   // Attach or initialize xterm when each session's container div mounts
   const attachTerminalContainer = (sessionId: string, el: HTMLDivElement | null) => {
     if (!el) return;
@@ -203,7 +217,39 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
     term.loadAddon(searchAddon);
     term.loadAddon(new WebLinksAddon());
 
-    // Smart Copy & Paste & Search Keybindings (Ctrl+C / Ctrl+V / Ctrl+F / Ctrl+K)
+    const pasteFromClipboard = async () => {
+      try {
+        let text = await window.cosmossh.clipboard.readText();
+        if (!text) {
+          text = await navigator.clipboard.readText();
+        }
+        if (text) {
+          term.paste(text);
+        }
+      } catch {
+        try {
+          const text = await navigator.clipboard.readText();
+          if (text) {
+            term.paste(text);
+          }
+        } catch {
+          // ignore clipboard failure
+        }
+      }
+    };
+
+    const copySelectionToClipboard = async () => {
+      const selection = term.getSelection();
+      if (!selection) return;
+      try {
+        await window.cosmossh.clipboard.writeText(selection);
+      } catch {
+        navigator.clipboard.writeText(selection).catch(() => {});
+      }
+      term.clearSelection();
+    };
+
+    // Smart Copy & Paste & Search Keybindings (Ctrl+C / Ctrl+V / Ctrl+F / Ctrl+K / Ctrl+Tab)
     term.attachCustomKeyEventHandler((event: KeyboardEvent) => {
       const isCtrlOrCmd = (event.ctrlKey || event.metaKey) && !event.altKey;
       if (!isCtrlOrCmd) return true;
@@ -221,46 +267,31 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
       // Ctrl+F -> Open terminal search bar
       if (event.code === 'KeyF' || event.key === 'f' || event.key === 'F') {
         if (event.type === 'keydown') {
+          event.preventDefault();
           openSearchBar();
         }
         return false;
       }
 
+      // Ctrl+Shift+C -> Always copy selection (never send SIGINT)
       // Ctrl+C -> Copy if selection exists, otherwise pass SIGINT \x03
       if (event.code === 'KeyC' || event.key === 'c' || event.key === 'C') {
-        if (event.type === 'keydown') {
-          if (term.hasSelection()) {
-            const selection = term.getSelection();
-            if (selection) {
-              navigator.clipboard.writeText(selection).catch(() => {
-                window.cosmossh.clipboard.writeText(selection);
-              });
-            }
-            return false;
+        if (event.shiftKey || term.hasSelection()) {
+          event.preventDefault();
+          if (event.type === 'keydown' && term.hasSelection()) {
+            copySelectionToClipboard();
           }
+          return false;
         }
         return true;
       }
 
-      // Ctrl+V -> Paste from OS clipboard
+      // Ctrl+V / Ctrl+Shift+V -> Single paste via term.paste() (prevent native textarea paste double-trigger)
       if (event.code === 'KeyV' || event.key === 'v' || event.key === 'V') {
-        if (event.type === 'keydown') {
-          (async () => {
-            try {
-              let text = await navigator.clipboard.readText();
-              if (!text) {
-                text = await window.cosmossh.clipboard.readText();
-              }
-              if (text) {
-                window.cosmossh.ssh.write(sessionId, text);
-              }
-            } catch {
-              const text = await window.cosmossh.clipboard.readText();
-              if (text) {
-                window.cosmossh.ssh.write(sessionId, text);
-              }
-            }
-          })();
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.type === 'keydown' && !event.repeat) {
+          pasteFromClipboard();
         }
         return false;
       }
@@ -270,29 +301,13 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
 
     term.open(el);
 
-    // Right-click: Copy if selection, otherwise paste
+    // Right-click: Copy if selection, otherwise paste via term.paste()
     const handleContextMenu = async (e: MouseEvent) => {
       e.preventDefault();
       if (term.hasSelection()) {
-        const text = term.getSelection();
-        if (text) {
-          try {
-            await navigator.clipboard.writeText(text);
-          } catch {
-            await window.cosmossh.clipboard.writeText(text);
-          }
-        }
+        await copySelectionToClipboard();
       } else {
-        try {
-          let text = await navigator.clipboard.readText();
-          if (!text) text = await window.cosmossh.clipboard.readText();
-          if (text) {
-            window.cosmossh.ssh.write(sessionId, text);
-          }
-        } catch {
-          const text = await window.cosmossh.clipboard.readText();
-          if (text) window.cosmossh.ssh.write(sessionId, text);
-        }
+        await pasteFromClipboard();
       }
     };
     el.addEventListener('contextmenu', handleContextMenu);
@@ -308,11 +323,9 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
       if (nextSize === currentSize) return;
 
       term.options.fontSize = nextSize;
-      try {
-        fitAddon.fit();
-        window.cosmossh.ssh.resize(sessionId, term.rows, term.cols);
-      } catch {
-        // ignore
+      const inst = terminalMap.current.get(sessionId);
+      if (inst) {
+        safeFitAndResize(sessionId, inst);
       }
 
       setZoomNotice(`字号 ${nextSize}px`);
@@ -326,6 +339,27 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
     };
     el.addEventListener('wheel', handleWheel, { passive: false });
 
+    // Sync remote PTY dimensions whenever xterm grid rows/cols change
+    const resizeDisposable = term.onResize(({ rows, cols }) => {
+      if (rows > 0 && cols > 0) {
+        window.cosmossh.ssh.resize(sessionId, rows, cols);
+      }
+    });
+
+    // Observe container size changes (window resize, maximize, snippets bar toggle, layout changes)
+    let rafId: number | null = null;
+    const resizeObserver = new ResizeObserver(() => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        const inst = terminalMap.current.get(sessionId);
+        if (inst) {
+          safeFitAndResize(sessionId, inst);
+        }
+      });
+    });
+    resizeObserver.observe(el);
+
     // Keystroke forwarding to backend
     term.onData((data) => {
       window.cosmossh.ssh.write(sessionId, data);
@@ -336,28 +370,28 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
       term.write(data);
     });
 
-    terminalMap.current.set(sessionId, {
+    const newInstance: TerminalInstance = {
       term,
       fit: fitAddon,
       search: searchAddon,
       cleanupData: () => {
+        if (rafId !== null) cancelAnimationFrame(rafId);
+        resizeObserver.disconnect();
+        resizeDisposable.dispose();
         cleanupData();
         el.removeEventListener('contextmenu', handleContextMenu);
         el.removeEventListener('wheel', handleWheel);
       },
       element: el,
-    });
+    };
+
+    terminalMap.current.set(sessionId, newInstance);
 
     if (sessionId === activeSessionId && isVisible) {
       setTimeout(() => {
-        try {
-          fitAddon.fit();
-          window.cosmossh.ssh.resize(sessionId, term.rows, term.cols);
-        } catch {
-          // ignore
-        }
+        safeFitAndResize(sessionId, newInstance);
         term.focus();
-      }, 50);
+      }, 30);
     }
   };
 
@@ -373,7 +407,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
     });
   }, [sessions]);
 
-  // Adjust fit and focus when activeSessionId or isVisible changes
+  // Adjust fit, sync PTY rows/cols, and focus whenever active session, visibility, connection state, or snippets bar changes
   useEffect(() => {
     if (!isVisible || !activeSessionId) return;
 
@@ -381,23 +415,14 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
     if (!instance) return;
 
     const timer = setTimeout(() => {
-      try {
-        instance.fit.fit();
-        window.cosmossh.ssh.resize(
-          activeSessionId,
-          instance.term.rows,
-          instance.term.cols
-        );
-      } catch {
-        // ignore
-      }
+      safeFitAndResize(activeSessionId, instance);
       if (!searchOpen) {
         instance.term.focus();
       }
     }, 40);
 
     return () => clearTimeout(timer);
-  }, [activeSessionId, isVisible]);
+  }, [activeSessionId, isVisible, activeSession?.connected, showSnippets]);
 
   // Window resize handler
   useEffect(() => {
@@ -405,16 +430,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
       if (!isVisible || !activeSessionId) return;
       const instance = terminalMap.current.get(activeSessionId);
       if (instance) {
-        try {
-          instance.fit.fit();
-          window.cosmossh.ssh.resize(
-            activeSessionId,
-            instance.term.rows,
-            instance.term.cols
-          );
-        } catch {
-          // ignore
-        }
+        safeFitAndResize(activeSessionId, instance);
       }
     };
 
@@ -422,20 +438,16 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
     return () => window.removeEventListener('resize', handleResize);
   }, [activeSessionId, isVisible]);
 
-  // Apply settings dynamically
+  // Apply settings dynamically and sync PTY dimensions
   useEffect(() => {
     const xtermTheme = useLightXterm ? LIGHT_XTERM_THEME : DARK_XTERM_THEME;
-    terminalMap.current.forEach(({ term, fit }) => {
-      term.options.theme = xtermTheme;
-      term.options.fontSize = settings.fontSize || 14;
-      term.options.fontFamily = settings.fontFamily || "'JetBrains Mono', 'Fira Code', monospace";
-      term.options.cursorBlink = settings.cursorBlink ?? true;
-      term.options.scrollback = settings.scrollback || 5000;
-      try {
-        fit.fit();
-      } catch {
-        // ignore
-      }
+    terminalMap.current.forEach((instance, id) => {
+      instance.term.options.theme = xtermTheme;
+      instance.term.options.fontSize = settings.fontSize || 14;
+      instance.term.options.fontFamily = settings.fontFamily || "'JetBrains Mono', 'Fira Code', monospace";
+      instance.term.options.cursorBlink = settings.cursorBlink ?? true;
+      instance.term.options.scrollback = settings.scrollback || 5000;
+      safeFitAndResize(id, instance);
     });
   }, [settings, useLightXterm]);
 
